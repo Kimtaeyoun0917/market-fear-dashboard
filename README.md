@@ -11,6 +11,8 @@
 - 화면 아래 `매수 전 5대 점검 체크리스트`(매크로 유동성·금리 / 수급과 투자 심리 / 선행지표·선행 EPS / 자본효율성·주주환원 / 시나리오·분산·분할매수)의 체크는 `check5_1`~`check5_5` 키로 저장됩니다.
 
 - 배포 주소: https://kimtaeyoun0917.github.io/market-fear-dashboard/
+- 앱 설치(PWA): 폰 Chrome에서 주소를 열면 상단에 `📲 앱 설치` 버튼이 나타납니다(이미 앱으로 열려 있으면 숨김). PC Chrome·Edge는 주소창 오른쪽 설치 아이콘 또는 `⋮ → 앱 → 이 사이트를 앱으로 설치`로 설치합니다. 설치 파일은 `manifest.webmanifest`, `sw.js`, `icons/`(192·512, maskable 192·512)이며 아이콘은 `scripts/make_icons.py`로 다시 만들 수 있습니다.
+- 서비스 워커는 **Network-First**입니다. 같은 사이트 문서와 정적 파일은 항상 네트워크에서 먼저 받아 최신 버전을 쓰고, 오프라인이거나 요청이 실패했을 때만 캐시로 대체합니다. 실시간 시세(외부 도메인: r.jina.ai·open.er-api.com·currency-api 등)와 `data/market.json`은 서비스 워커가 캐시하지 않고 그대로 네트워크로 통과시킵니다.
 - 데이터: `data/market.json` (야후 파이낸스 · CNN Fear & Greed · 네이버 금융)
 - 갱신: `.github/workflows/update-market.yml`이 평일 낮(KST)에 주기적으로 `scripts/fetch_market.py`를 실행해 `data/market.json`을 커밋합니다. Actions 탭에서 **Run workflow**로 바로 갱신할 수도 있습니다.
 - 기준선(`threshold_<id>`), 판단 메모(`note_<ts>`), 카드 순서(`card_order`), 추가 지표(`extra_cards`), 직접 추가한 종목(`custom_cards`), 5대 점검 체크(`check5_<n>`)는 브라우저 `localStorage`에만 저장됩니다.
