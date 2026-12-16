@@ -649,14 +649,17 @@
     if(!r || v === null || v === undefined || v === "" || !isFinite(Number(v))) return null;
     return Number(v) * r;
   }
-  /* 달러로 표시되는 항목인가 (지수 pt·%·원화 자산·MDD%는 환산하지 않음) */
-  function isUsdMetric(m){
-    if(!m || m.judge === "mdd") return false;
+  /* 달러로 표시되는 금액 항목인가 (지수 pt·%·원화 자산은 환산하지 않음) */
+  function isUsdMoney(m){
+    if(!m) return false;
     var u = String(m.unit == null ? "" : m.unit).trim();
     if(u === "$" || u === "달러" || u === "USD") return true;
     return String(m.currency == null ? "" : m.currency).toUpperCase() === "USD";
   }
-  function convOn(m){ return krwMode() && isUsdMetric(m) && krwRate() !== null; }
+  /* 현재가·등락폭·52주 저/고 같은 가격 표시 (고점 대비 하락률로 판정하는 카드도 가격은 환산) */
+  function convPrice(m){ return krwMode() && isUsdMoney(m) && krwRate() !== null; }
+  /* 기준선(주의·공포) 환산: MDD 카드의 기준선은 %이므로 환산하지 않음 */
+  function convOn(m){ return krwMode() && isUsdMoney(m) && m.judge !== "mdd" && krwRate() !== null; }
   function altHtml(alt){
     return alt ? '<span class="alt">' + esc(alt) + '</span>' : "";
   }
@@ -664,7 +667,7 @@
   function dispOf(m, v){
     if(v === null || v === undefined || v === "" || !isFinite(Number(v))) return { num:"—", unit:"", alt:"" };
     var n = Number(v), k = krwOf(n);
-    if(convOn(m) && k !== null){
+    if(convPrice(m) && k !== null){
       return { num: fmt(Math.round(k), 0), unit: "원", alt: "$" + fmt(n, m.decimals) };
     }
     return { num: fmt(n, m.decimals), unit: (m.unit || ""), alt: "" };
@@ -676,7 +679,7 @@
   }
   /* 카드 안의 짧은 금액 표기 (52주 저/고, 히어로 목록) */
   function amtHtml(m, v){
-    if(convOn(m)){
+    if(convPrice(m)){
       var k = krwOf(v);
       if(k === null) return "—";
       return fmt(Math.round(k), 0) + "원" + altHtml("$" + fmt(v, m.decimals));
@@ -1491,7 +1494,7 @@
       " (" + (Number(m.change_pct) > 0 ? "+" : "") + fmt(m.change_pct, 2) + "%)";
     var ref = m.ref_day ? '<span class="ref">vs ' + shortDay(m.ref_day) + '</span>' : "";
     var dec = (Math.abs(c) < 1) ? Math.max(m.decimals, 2) : m.decimals;
-    if(convOn(m)){
+    if(convPrice(m)){
       var krwChg = krwOf(Math.abs(c));
       return '<div class="chg" data-dir="'+dir+'">' + arrow + " " +
         fmt(Math.round(krwChg), 0) + "원" + pct + ref +
