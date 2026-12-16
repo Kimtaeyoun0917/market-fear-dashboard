@@ -1304,15 +1304,21 @@
        · CNN 공포·탐욕: 원천 데이터가 1년치만 제공 → 1년치 표시 + 카드에 범위 한계 표기
        · 네이버 금융 한국 국고채 3년: 약 3년치만 제공 → 있는 만큼 표시 + 범위 한계 표기
   --------------------------------------------------------------------- */
-  function ensureCnnHist(){
-    if(S.cnnHist && S.cnnHist.length > 10) return Promise.resolve(S.cnnHist);
+  /* CNN 요청은 실시간 갱신과 차트 이력이 같은 응답을 나눠 쓰도록 한 번만 보낸다. */
+  function cnnFetch(){
     if(S.cnnJob) return S.cnnJob;
     S.cnnJob = liveCnn().then(function(c){
-      if(c && c.history && c.history.length) S.cnnHist = c.history;
+      if(c && c.history && c.history.length > 10) S.cnnHist = c.history;
       S.cnnJob = null;
-      return S.cnnHist || null;
-    }, function(){ S.cnnJob = null; return null; });
+      return c;
+    }, function(e){ S.cnnJob = null; throw e; });
     return S.cnnJob;
+  }
+  function ensureCnnHist(){
+    if(S.cnnHist && S.cnnHist.length > 10) return Promise.resolve(S.cnnHist);
+    return cnnFetch().then(function(c){
+      return (c && c.history) ? c.history : (S.cnnHist || null);
+    }, function(){ return null; });
   }
 
   function loadNaverDaily(force){
@@ -1410,8 +1416,10 @@
         m.mdd_pct = hi ? round((cur - hi) / hi * 100, 2) : null;
       }
       if(m.ma_stats){
-        var closes = (r.maCloses && r.maCloses.length) ? r.maCloses.slice()
-          : (rng === "1y" ? vals.slice(-200) : null);
+        var closes = null;
+        if(rng === "1y") closes = vals.slice(-200);
+        else if(r.maCloses && r.maCloses.length) closes = r.maCloses.slice();
+        else if(m.closes200 && m.closes200.length) closes = m.closes200.slice();   /* 일별 1년 이력의 200일선 유지 */
         if(closes && closes.length){
           var sum = 0;
           for(var k = 0; k < closes.length; k++) sum += Number(closes[k]);
@@ -1443,22 +1451,20 @@
     if(rng === S.range) setRangeStatus("loading", rng);
 
     var metrics = S.data.metrics.slice();
-    var tasks = [], maSeen = {};
+    var tasks = [];
     metrics.forEach(function(m){
       if(m.id === "fear_greed" || m.id === "kr_rate" || m.id === "yield_spread") return;
       var sym = m.custom ? m.symbol : CHART_SYM[m.id];
       if(!sym) return;
       tasks.push({ key: "id:" + m.id, symbol: sym, rng: rng });
-      if(m.ma_stats && rng !== "1y" && !maSeen[m.id]){
-        maSeen[m.id] = 1;
-        tasks.push({ key: "ma:" + m.id, symbol: sym, rng: "1y" });
-      }
     });
 
+    /* 1년 한국 금리는 저장본 이력(1년)을 그대로 쓰고, 더 긴 기간일 때만 네이버 이력(약 3년)을 모은다. */
+    var naverJob = (rng === "1y") ? Promise.resolve(null) : loadNaverDaily(false).catch(function(){ return null; });
     var job = Promise.all([
-      chartPool(tasks, 4),
+      chartPool(tasks, 3),
       ensureCnnHist().catch(function(){ return null; }),
-      loadNaverDaily(false).catch(function(){ return null; })
+      naverJob
     ]).then(function(parts){
       var qs = parts[0] || {}, cnnH = parts[1], naverH = parts[2];
       var res = {};
@@ -1479,6 +1485,8 @@
               if(!need || first > isoMinusDays(last, need)) cap = "네이버 " + first.slice(0, 4) + "." + first.slice(5, 7) + "~";
             }
             res[m.id] = { raw: filt, cap: cap };
+          } else if(rng === "1y" && S.naverHist && S.naverHist.length >= 3){
+            res[m.id] = { raw: filterHistByRange(S.naverHist, "1y"), cap: "" };
           } else {
             res[m.id] = { raw: (m.history || []).slice(), cap: (rng !== "1y") ? "1년 데이터만" : "" };
           }
@@ -1498,16 +1506,9 @@
           }
           return;
         }
-        var q = qs["id:" + m.id];
-        if(q && q.history && q.history.length >= 3){
-          var e = { raw: q.history, cap: "" };
-          if(m.ma_stats && rng !== "1y"){
-            var mq = qs["ma:" + m.id];
-            if(mq && mq.history && mq.history.length){
-              e.maCloses = mq.history.map(function(p){ return Number(p[1]); }).slice(-200);
-            }
-          }
-          res[m.id] = e;
+        var q2 = qs["id:" + m.id];
+        if(q2 && q2.history && q2.history.length >= 3){
+          res[m.id] = { raw: q2.history, cap: "" };
         }
       });
       S.rangeCache[rng] = { at: Date.now(), res: res };
@@ -2466,18 +2467,58 @@
     ["safe_haven_demand", "안전자산 선호", "주식 vs 채권"]
   ];
 
-  function getText(url, ms){
-    var ctl = (typeof AbortController !== "undefined") ? new AbortController() : null;
-    var timer = setTimeout(function(){ if(ctl) ctl.abort(); }, ms || LIVE.fast);
-    var opt = { cache:"no-store" };
-    if(ctl) opt.signal = ctl.signal;
-    return fetch(url, opt)
-      .then(function(r){
+  /* r.jina.ai 는 짧은 시간에 요청이 몰리면 429(retryAfter 1~2초)를 돌려준다.
+     프록시 요청은 동시 3개·간격 90ms 로 줄 세우고, 429 면 retryAfter 만큼 기다려 최대 3번 다시 시도한다. */
+  var jinaGate = { active: 0, last: 0 };
+  function jinaSlot(){
+    return new Promise(function(resolve){
+      function tick(){
+        var now = Date.now();
+        if(jinaGate.active < 3 && (now - jinaGate.last) >= 90){
+          jinaGate.active++; jinaGate.last = now; resolve();
+        } else setTimeout(tick, 45);
+      }
+      tick();
+    });
+  }
+  function getText(url, ms, tries){
+    var maxTry = tries || 3;
+    var isJina = String(url).indexOf(LIVE.proxy) === 0;
+    function attempt(n){
+      var ctl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+      var timer = setTimeout(function(){ if(ctl) ctl.abort(); }, ms || LIVE.fast);
+      var opt = { cache:"no-store" };
+      if(ctl) opt.signal = ctl.signal;
+      return fetch(url, opt).then(function(r){
+        if(r.status === 429){
+          return r.text().then(function(t){
+            var wait = 1800;
+            try { var j = JSON.parse(t); if(j && j.retryAfter) wait = Math.min(6000, Math.max(400, Math.round(Number(j.retryAfter) * 1000) + 250)); } catch(e){}
+            return { retry: wait };
+          }, function(){ return { retry: 1800 }; });
+        }
         if(!r.ok) throw new Error("http " + r.status);
         return r.text();
-      })
-      .then(function(t){ clearTimeout(timer); return t; })
-      .catch(function(e){ clearTimeout(timer); throw e; });
+      }).then(function(res){
+        clearTimeout(timer);
+        if(res && res.retry !== undefined){
+          if(n >= maxTry) throw new Error("http 429");
+          return new Promise(function(resolve){ setTimeout(resolve, res.retry); }).then(function(){ return attempt(n + 1); });
+        }
+        return res;
+      }, function(e){
+        clearTimeout(timer);
+        throw e;
+      });
+    }
+    if(!isJina) return attempt(1);
+    return jinaSlot().then(function(){ return attempt(1); }).then(function(v){
+      jinaGate.active = Math.max(0, jinaGate.active - 1);
+      return v;
+    }, function(e){
+      jinaGate.active = Math.max(0, jinaGate.active - 1);
+      throw e;
+    });
   }
 
   function jsonLoose(txt){
@@ -2820,7 +2861,7 @@
     $("#refreshLabel").textContent = "갱신 중";
 
     var yJob = liveYahoo().then(function(o){ return o; }, function(){ return null; });
-    var cJob = liveCnn().then(function(o){ return o; }, function(){ return null; });
+    var cJob = cnnFetch().then(function(o){ return o; }, function(){ return null; });
     var nJob = liveNaver().then(function(o){ return o; }, function(){ return null; });
     refreshCustomLive().then(function(r){
       if(manual && r && r.fail > 0) toast("일부 추가 종목을 갱신하지 못했어요");
