@@ -173,6 +173,9 @@
   .range-track{position:relative;height:4px;border-radius:3px;background:var(--line);background:linear-gradient(90deg, color-mix(in srgb,var(--calm) 55%, var(--line)), color-mix(in srgb,var(--warn) 55%, var(--line)), color-mix(in srgb,var(--fear) 55%, var(--line)))}
   .range-track i{position:absolute;top:-3px;width:2px;height:10px;border-radius:2px;background:var(--ink);box-shadow:0 0 0 1.5px var(--surface)}
   .range-lbl{display:flex;justify-content:space-between;font-family:var(--mono);font-size:9.5px;color:var(--muted)}
+  .stats{display:flex;flex-wrap:wrap;gap:3px 12px;font-family:var(--mono);font-size:10px;color:var(--muted)}
+  .stats b{color:var(--ink-2);font-weight:600}
+  .stats b.neg{color:var(--fear)}
   .card-ft{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:auto}
   .state-txt{font-size:11px;font-weight:700}
   .state-txt .k{font-family:var(--mono);font-weight:600}
@@ -195,6 +198,7 @@
   }
   .thr input:focus{outline:2px solid var(--line-2);outline-offset:0}
   .thr-u{font-size:10px;color:var(--muted);white-space:nowrap}
+  .thr-note{font-size:10px;font-weight:700;color:var(--warn);margin:0 0 6px;line-height:1.35}
   .thr-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:7px}
   .thr-hint{font-size:10px;color:var(--muted);line-height:1.35}
   .thr-reset{border:0;background:transparent;color:var(--muted);font-family:var(--sans);font-size:10px;font-weight:600;cursor:pointer;text-decoration:underline;padding:2px 0}
@@ -347,7 +351,7 @@
     </section>
 
     <footer>
-      <p>출처: 야후 파이낸스(환율·VIX·코스피·미 국채), CNN Fear &amp; Greed. 실시간 값은 브라우저가 조회 시점에 직접 받아 오고, 실패하면 저장된 스냅샷을 씁니다. 투자 권유가 아닙니다.</p>
+      <p>출처: 야후 파이낸스(환율·VIX·코스피·S&amp;P 500·나스닥 100·SOX·미 국채), CNN Fear &amp; Greed. 실시간 값은 브라우저가 조회 시점에 직접 받아 오고, 실패하면 저장된 스냅샷을 씁니다. 투자 권유가 아닙니다.</p>
     </footer>
   </main>
 </div>
@@ -425,7 +429,7 @@
   }
 
   function judgeVal(m){
-    var v = (m.judge === "change_pct") ? m.change_pct : m.value;
+    var v = (m.judge === "change_pct") ? m.change_pct : (m.judge === "mdd" ? m.mdd_pct : m.value);
     return (v === null || v === undefined) ? NaN : Number(v);
   }
   function statusOf(m, th){
@@ -451,7 +455,7 @@
     if(pts.length < 3) return '<div class="no-spark">차트 데이터를 받지 못했어요</div>';
 
     var W = 300, H = 66, PX = 2, PY = 7;
-    var showBands = (m.judge === "value");
+    var showBands = (m.judge === "value" || m.judge === "mdd");
     var dom = pts.slice();
     if(showBands){ dom.push(th.warn, th.fear); }
     var mn = Math.min.apply(null, dom), mx = Math.max.apply(null, dom);
@@ -511,6 +515,11 @@
     /* 기준선 방향으로 움직였으면 빨간색 */
     var bad = (m.fear_dir === "high") ? (c > 0) : (c < 0);
     var dir = (c === 0) ? "flat" : (bad ? "bad" : "good");
+    if(m.change_unit === "%p"){
+      var refp = m.ref_day ? '<span class="ref">vs ' + shortDay(m.ref_day) + '</span>' : "";
+      return '<div class="chg" data-dir="'+dir+'">' + arrow + " " +
+        fmt(Math.abs(c), m.decimals) + " %p" + refp + '</div>';
+    }
     var pct = (m.change_pct === null || m.change_pct === undefined) ? "" :
       " (" + (Number(m.change_pct) > 0 ? "+" : "") + fmt(m.change_pct, 2) + "%)";
     var ref = m.ref_day ? '<span class="ref">vs ' + shortDay(m.ref_day) + '</span>' : "";
@@ -520,7 +529,7 @@
   }
 
   function rangeHtml(m){
-    var hi = m.hi52, lo = m.lo52, v = judgeVal(m);
+    var hi = m.hi52, lo = m.lo52, v = (m.judge === "mdd") ? Number(m.value) : judgeVal(m);
     if(hi === null || hi === undefined || lo === null || lo === undefined || !(hi > lo) || !isFinite(v)) return "";
     var pos = Math.max(0, Math.min(100, ((v - lo) / (hi - lo)) * 100));
     return '<div class="range">' +
@@ -529,17 +538,45 @@
       '<span>고 ' + fmt(hi, m.decimals) + '</span></div></div>';
   }
 
+  function statsHtml(m){
+    if(!m.ma_stats) return "";
+    var mdd = (m.mdd_pct === null || m.mdd_pct === undefined) ? null : Number(m.mdd_pct);
+    var gap = (m.ma200_gap_pct === null || m.ma200_gap_pct === undefined) ? null : Number(m.ma200_gap_pct);
+    var out = "";
+    if(mdd !== null && isFinite(mdd)){
+      out += '<span>52주 고점 대비 <b class="' + (mdd <= -10 ? "neg" : "") + '">' + fmt(mdd, 1) + '%</b></span>';
+    }
+    if(gap !== null && isFinite(gap)){
+      out += '<span>200일선 대비 <b>' + (gap > 0 ? "+" : "") + fmt(gap, 1) + '%</b></span>';
+    }
+    return out ? '<div class="stats">' + out + '</div>' : "";
+  }
+
+  function stateHtml(m, th){
+    var st = statusOf(m, th);
+    var word = m.fear_dir === "high" ? "이상" : "이하";
+    var tu = m.th_unit ? esc(m.th_unit) : "";
+    if(st === "fear") return '<span class="st-fear">공포</span> · <span class="k">' + fmtT(th.fear) + tu + '</span> ' + word;
+    if(st === "warn") return '<span class="st-warn">주의</span> · <span class="k">' + fmtT(th.warn) + tu + '</span> ' + word;
+    if(st === "calm") return '<span class="st-calm">안정</span> · 주의선 <span class="k">' + fmtT(th.warn) + tu + '</span>';
+    return '<span class="st-na">값 없음</span>';
+  }
+
   function thrHtml(m, th){
     var word = m.fear_dir === "high" ? "이상" : "이하";
     var step = m.step || 1;
+    var usfx = esc(m.th_unit ? (m.th_unit + " " + word) : word);
+    var note = (m.judge === "mdd")
+      ? '<div class="thr-note">단위: % (52주 고점 대비 하락폭) · 양수 10을 넣어도 -10%로 처리</div>' : "";
     return '<div class="thr" ' + (S.open[m.id] ? "" : "hidden") + '>' +
+      note +
       '<div class="thr-row">' +
         '<label><span class="thr-k w">주의</span>' +
           '<input type="number" inputmode="decimal" step="'+step+'" data-k="warn" value="'+th.warn+'" aria-label="주의 기준">' +
-          '<span class="thr-u">'+word+'</span></label>' +
+          '<span class="thr-u">'+usfx+'</span></label>' +
         '<label><span class="thr-k f">공포</span>' +
           '<input type="number" inputmode="decimal" step="'+step+'" data-k="fear" value="'+th.fear+'" aria-label="공포 기준">' +
-          '<span class="thr-u">'+word+'</span></label>' +
+          '<span class="thr-u">'+usfx+'</span></label>' +
       '</div>' +
       '<div class="thr-foot">' +
         '<span class="thr-hint">' + esc(m.hint || "") + '</span>' +
@@ -550,12 +587,7 @@
 
   function cardHtml(m){
     var th = getTh(m), st = statusOf(m, th);
-    var word = m.fear_dir === "high" ? "이상" : "이하";
-    var stateTxt;
-    if(st === "fear") stateTxt = '<span class="st-fear">공포</span> · <span class="k">' + fmtT(th.fear) + '</span> ' + word;
-    else if(st === "warn") stateTxt = '<span class="st-warn">주의</span> · <span class="k">' + fmtT(th.warn) + '</span> ' + word;
-    else if(st === "calm") stateTxt = '<span class="st-calm">안정</span> · 주의선 <span class="k">' + fmtT(th.warn) + '</span>';
-    else stateTxt = '<span class="st-na">값 없음</span>';
+    var stateTxt = stateHtml(m, th);
 
     var extra = "";
     if(m.id === "fear_greed" && m.rating_ko) extra = " · " + esc(m.rating_ko);
@@ -585,6 +617,7 @@
           (m.unit ? '<span class="unit">'+esc(m.unit)+'</span>' : "") + '</div>' +
         changeHtml(m) +
       '</div>' +
+      statsHtml(m) +
       '<div class="screen">' + sparkline(m, th) +
         '<div class="screen-ft"><span>1년</span><span>지금</span></div>' +
       '</div>' +
@@ -650,6 +683,7 @@
       if(commit){ inp.value = String(th[which]); }
       return;
     }
+    if(m.judge === "mdd") raw = -Math.abs(raw);   /* 양수 하락폭도 음수 %로 통일 */
     var step = Number(m.step) || 1;
     if(commit){
       if(m.fear_dir === "high"){
@@ -661,6 +695,7 @@
       }
       th[which] = raw;
       setTh(m, th);
+      if(m.judge === "mdd") inp.value = String(raw);
       var otherKey = (which === "warn") ? "fear" : "warn";
       var other = $('.thr input[data-k="' + otherKey + '"]', card);
       if(other) other.value = String(th[otherKey]);
@@ -681,12 +716,7 @@
     card.setAttribute("data-st", st);
     var lamp = $(".lamp-sm", card);
     if(lamp) lamp.setAttribute("data-s", st);
-    var word = m.fear_dir === "high" ? "이상" : "이하";
-    var stateTxt;
-    if(st === "fear") stateTxt = '<span class="st-fear">공포</span> · <span class="k">' + fmtT(th.fear) + '</span> ' + word;
-    else if(st === "warn") stateTxt = '<span class="st-warn">주의</span> · <span class="k">' + fmtT(th.warn) + '</span> ' + word;
-    else if(st === "calm") stateTxt = '<span class="st-calm">안정</span> · 주의선 <span class="k">' + fmtT(th.warn) + '</span>';
-    else stateTxt = '<span class="st-na">값 없음</span>';
+    var stateTxt = stateHtml(m, th);
     var extra = "";
     if(m.id === "fear_greed" && m.rating_ko) extra = " · " + esc(m.rating_ko);
     if(m.id === "yield_spread" && m.ten_year !== undefined) extra = " · 10년 " + fmt(m.ten_year, 2) + "% / 3개월 " + fmt(m.three_month, 2) + "%";
@@ -730,8 +760,9 @@
       list.innerHTML = hits.map(function(r){
         var m = r.m;
         var tag = (m.id === "fear_greed" && m.rating_ko) ? ' <span class="hit-tag">' + esc(m.rating_ko) + '</span>' : "";
-        return '<li class="hit st-' + r.st + '">' + esc(m.label) + ' <b>' +
-          fmt(judgeVal(m), m.decimals) + '</b>' + (m.unit ? esc(m.unit) : "") + tag + '</li>';
+        var vtxt = (m.judge === "mdd") ? fmt(judgeVal(m), 1) + "%" :
+          fmt(judgeVal(m), m.decimals) + (m.unit ? esc(m.unit) : "");
+        return '<li class="hit st-' + r.st + '">' + esc(m.label) + ' <b>' + vtxt + '</b>' + tag + '</li>';
       }).join("");
     }
   }
@@ -805,8 +836,8 @@
         chips = S.data.metrics.map(function(m){
           var v = n.snap[m.id];
           if(v === null || v === undefined) return "";
-          var nm = m.id === "usdkrw" ? "환율" : (m.id === "vix" ? "VIX" :
-                   (m.id === "fear_greed" ? "공포탐욕" : (m.id === "kospi" ? "코스피" : "금리차")));
+          var nm = ({ usdkrw:"환율", vix:"VIX", fear_greed:"공포탐욕", kospi:"코스피", yield_spread:"금리차",
+                      sp500:"S&P500", ndx:"나스닥100", sox:"SOX", us10y:"미10년" })[m.id] || m.id;
           return "<span>" + nm + " " + fmt(v, m.decimals) + "</span>";
         }).join("");
       }
@@ -929,13 +960,14 @@
   ---------------------------------------------------------- */
   var LIVE = {
     proxy: "https://r.jina.ai/",
-    spark: "https://query1.finance.yahoo.com/v7/finance/spark?symbols=KRW%3DX,%5EVIX,%5EKS11,%5ETNX,%5EIRX&range=5d&interval=1d",
+    spark: "https://query1.finance.yahoo.com/v7/finance/spark?symbols=KRW%3DX,%5EVIX,%5EKS11,%5ETNX,%5EIRX,%5EGSPC,%5ENDX,%5ESOX&range=5d&interval=1d",
     cnn: "https://production.dataviz.cnn.io/index/fearandgreed/graphdata",
     fx: ["https://open.er-api.com/v6/latest/USD", "https://latest.currency-api.pages.dev/v1/currencies/usd.json"],
     slow: 16000,
     fast: 10000
   };
-  var SYM = { usdkrw:"KRW=X", vix:"^VIX", kospi:"^KS11", tnx:"^TNX", irx:"^IRX" };
+  var SYM = { usdkrw:"KRW=X", vix:"^VIX", kospi:"^KS11", tnx:"^TNX", irx:"^IRX",
+              sp500:"^GSPC", ndx:"^NDX", sox:"^SOX" };
   var RATING_KO = {
     "extreme fear":"극단적 공포", "fear":"공포", "neutral":"중립",
     "greed":"탐욕", "extreme greed":"극단적 탐욕"
@@ -1041,7 +1073,7 @@
         if(!mid) return;
         try { out[mid] = snapSymbol(entry); } catch(e){}
       });
-      if(!out.usdkrw && !out.vix && !out.kospi) throw new Error("쓸 수 있는 값 없음");
+      if(!out.usdkrw && !out.vix && !out.kospi && !out.sp500 && !out.ndx && !out.sox) throw new Error("쓸 수 있는 값 없음");
       return out;
     });
   }
@@ -1120,9 +1152,32 @@
     }
   }
 
+  function recomputeStats(m, v, day, oldDay){
+    if(m.hi52 === null || m.hi52 === undefined || v > m.hi52) m.hi52 = round(v, 4);
+    if(m.lo52 === null || m.lo52 === undefined || v < m.lo52) m.lo52 = round(v, 4);
+    if(m.judge === "mdd"){
+      var h = Number(m.hi52);
+      m.mdd_pct = (h && isFinite(h)) ? round((m.value - h) / h * 100, 2) : null;
+    }
+    if(m.ma_stats){
+      var arr = (m.closes200 || []).slice();
+      if(arr.length){
+        if(day && oldDay && day > oldDay){ arr.push(v); if(arr.length > 200) arr.shift(); }
+        else arr[arr.length - 1] = v;
+        var sum = 0;
+        for(var i = 0; i < arr.length; i++){ arr[i] = round(Number(arr[i]), 4); sum += arr[i]; }
+        m.closes200 = arr;
+        m.ma200 = round(sum / arr.length, 4);
+        m.ma200_gap_pct = m.ma200 ? round((m.value / m.ma200 - 1) * 100, 2) : null;
+      }
+    }
+  }
+
   function applyPatch(m, p){
     var v = Number(p.value);
     if(!isFinite(v)) return false;
+    var oldDay = m.as_of;
+    var day = p.curDay || m.as_of;
     m.value = round(v, 4);
     if(p.change !== undefined && p.change !== null){
       m.change = round(Number(p.change), 4);
@@ -1148,9 +1203,12 @@
       m.ref_day = null;   /* CNN은 전일 종가 대신 previous_close와 비교합니다 */
     }
     m.stale = false;
-    touchHistory(m, p.curDay || m.as_of, m.value);
-    if(m.hi52 === null || m.hi52 === undefined || m.value > m.hi52) m.hi52 = round(m.value, 4);
-    if(m.lo52 === null || m.lo52 === undefined || m.value < m.lo52) m.lo52 = round(m.value, 4);
+    recomputeStats(m, m.value, day, oldDay);
+    if(m.judge === "mdd"){
+      touchHistory(m, day, (m.mdd_pct === null || m.mdd_pct === undefined) ? m.value : m.mdd_pct);
+    } else {
+      touchHistory(m, day, m.value);
+    }
     return true;
   }
 
@@ -1181,7 +1239,7 @@
     el.setAttribute("data-state", state);
     if(state === "loading") el.textContent = "실시간 갱신 중…";
     else if(state === "live") el.textContent = "실시간 " + hhmm(at) + " 갱신";
-    else if(state === "partial") el.textContent = "일부 실시간 " + live + "/" + 5 + " · " + hhmm(at);
+    else if(state === "partial") el.textContent = "일부 실시간 " + live + "/" + 9 + " · " + hhmm(at);
     else if(state === "cache") el.textContent = "실시간 실패 · 저장본 표시";
     else el.textContent = "대기 중";
   }
@@ -1205,10 +1263,11 @@
       var y = rs[0], c = rs[1];
       var patches = {};
       if(y){
-        ["usdkrw", "vix", "kospi"].forEach(function(id){ if(y[id]) patches[id] = y[id]; });
+        ["usdkrw", "vix", "kospi", "sp500", "ndx", "sox"].forEach(function(id){ if(y[id]) patches[id] = y[id]; });
         if(y.tnx && y.irx){
           patches.tnx = y.tnx;
           patches.irx = y.irx;
+          patches.us10y = y.tnx;
           patches.yield_spread = spreadOf(y.tnx, y.irx);
         }
       }
@@ -1221,14 +1280,14 @@
         var live = 0;
         if(!S.data){
           S.liveSnap = snap;
-          ["usdkrw", "vix", "kospi", "fear_greed", "yield_spread"].forEach(function(id){
+          ["usdkrw", "vix", "kospi", "sp500", "ndx", "sox", "fear_greed", "us10y", "yield_spread"].forEach(function(id){
             if(patches[id]) live++;
           });
         } else live = applyLive(snap);
         if(S.data) paintLive();
-        setLiveHead(live >= 5 ? "live" : (live > 0 ? "partial" : "cache"), live, at);
+        setLiveHead(live >= 9 ? "live" : (live > 0 ? "partial" : "cache"), live, at);
         if(manual){
-          if(live >= 5) toast("실시간 시세로 갱신했어요 · " + hhmm(at));
+          if(live >= 9) toast("실시간 시세로 갱신했어요 · " + hhmm(at));
           else if(live > 0) toast("일부 지표만 실시간으로 받았어요 · " + hhmm(at));
           else toast("실시간 조회가 막혀 저장본을 보여 드려요");
         }

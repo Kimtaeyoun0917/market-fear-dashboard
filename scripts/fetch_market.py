@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """시장 공포 신호등 대시보드 - 정적 데이터 생성 스크립트.
 
-야후 파이낸스(원/달러 환율·VIX·코스피·미 국채 10년/3개월)와 CNN 공포·탐욕 지수를
-조회해 data/market.json으로 저장한다. GitHub Pages(정적 웹앱)에서 바로 읽는다.
+야후 파이낸스(원/달러 환율·VIX·코스피·S&P 500·나스닥 100·필라델피아 반도체·미 국채
+10년/3개월)와 CNN 공포·탐욕 지수를 조회해 data/market.json으로 저장한다.
+지수·코스피는 1년 일별 종가로 52주 고점 대비 하락률(mdd_pct)과 200일 이동평균
+(ma200)·200일선 이격도(ma200_gap_pct)도 함께 계산한다.
+GitHub Pages(정적 웹앱)에서 바로 읽는다.
 
 사용법:
     python3 scripts/fetch_market.py            # data/market.json 갱신
@@ -99,6 +102,54 @@ SPECS = [
         "hint": "0(극단적 공포)~100(극단적 탐욕) · 낮을수록 불안",
     },
     {
+        "id": "sp500",
+        "label": "S&P 500",
+        "sub": "S&P 500 · ^GSPC",
+        "unit": "",
+        "decimals": 2,
+        "judge": "mdd",
+        "judge_unit": "%",
+        "fear_dir": "low",
+        "defaults": {"warn": -10, "fear": -20},
+        "step": 5,
+        "th_unit": "%",
+        "ma_stats": True,
+        "source": "야후 파이낸스",
+        "hint": "단위: 52주 고점 대비 하락폭 % · -10 이하 주의, -20 이하 공포 (10처럼 양수로 넣어도 하락폭으로 처리)",
+    },
+    {
+        "id": "ndx",
+        "label": "나스닥 100",
+        "sub": "NASDAQ-100 · ^NDX",
+        "unit": "",
+        "decimals": 2,
+        "judge": "mdd",
+        "judge_unit": "%",
+        "fear_dir": "low",
+        "defaults": {"warn": -10, "fear": -20},
+        "step": 5,
+        "th_unit": "%",
+        "ma_stats": True,
+        "source": "야후 파이낸스",
+        "hint": "단위: 52주 고점 대비 하락폭 % · -10 이하 주의, -20 이하 공포 (10처럼 양수로 넣어도 하락폭으로 처리)",
+    },
+    {
+        "id": "sox",
+        "label": "필라델피아 반도체",
+        "sub": "PHLX Semiconductor · ^SOX",
+        "unit": "",
+        "decimals": 2,
+        "judge": "mdd",
+        "judge_unit": "%",
+        "fear_dir": "low",
+        "defaults": {"warn": -15, "fear": -25},
+        "step": 5,
+        "th_unit": "%",
+        "ma_stats": True,
+        "source": "야후 파이낸스",
+        "hint": "단위: 52주 고점 대비 하락폭 % · -15 이하 주의, -25 이하 공포 (15처럼 양수로 넣어도 하락폭으로 처리)",
+    },
+    {
         "id": "kospi",
         "label": "코스피",
         "sub": "KOSPI",
@@ -109,8 +160,25 @@ SPECS = [
         "fear_dir": "low",
         "defaults": {"warn": 5000, "fear": 4600},
         "step": 50,
+        "ma_stats": True,
         "source": "야후 파이낸스",
         "hint": "지수 레벨 기준 · 지지선을 기준선으로 정해 두세요",
+    },
+    {
+        "id": "us10y",
+        "label": "미 국채 10년물",
+        "sub": "US 10Y Treasury · ^TNX",
+        "unit": "%",
+        "decimals": 3,
+        "judge": "value",
+        "judge_unit": "%",
+        "fear_dir": "high",
+        "defaults": {"warn": 4.5, "fear": 5.0},
+        "step": 0.05,
+        "th_unit": "%",
+        "change_unit": "%p",
+        "source": "야후 파이낸스",
+        "hint": "10년물 금리 상승은 할인율 부담 · 높을수록 불안",
     },
     {
         "id": "yield_spread",
@@ -127,6 +195,9 @@ SPECS = [
         "hint": "0 아래면 역전(경기 침체 신호) · 낮을수록 불안",
     },
 ]
+
+
+SOURCE_KEY = {"us10y": "tnx"}
 
 
 # ---------------------------------------------------------------- sources
@@ -258,6 +329,38 @@ def _spark(history):
     return [[d, round(float(v), 4)] for d, v in out]
 
 
+def _mdd_history(history):
+    """52주 고점 대비 하락률(%) 시계열 — 고점은 지금까지의 최고 종가."""
+    out = []
+    peak = None
+    for day, v in history:
+        if v is None:
+            continue
+        v = float(v)
+        if peak is None or v > peak:
+            peak = v
+        out.append([day, ((v - peak) / peak * 100.0) if peak else 0.0])
+    return out
+
+
+def _ma_stats(history, value):
+    """1년 일별 종가로 200일 이동평균·52주 고점 대비 하락률을 계산한다."""
+    closes = [float(v) for _, v in history if v is not None]
+    if not closes:
+        return {}
+    window = closes[-200:]
+    ma200 = sum(window) / len(window)
+    hi = max(closes)
+    mdd = (value - hi) / hi * 100.0 if hi else None
+    gap = (value / ma200 - 1) * 100.0 if ma200 else None
+    return {
+        "ma200": round(ma200, 4),
+        "ma200_gap_pct": None if gap is None else round(gap, 2),
+        "mdd_pct": None if mdd is None else round(mdd, 2),
+        "closes200": [round(x, 4) for x in window],
+    }
+
+
 def _fallback(spec, prev_metric):
     """What to show when a source failed: last good snapshot from the previous file."""
     if prev_metric and prev_metric.get("value") is not None:
@@ -281,6 +384,10 @@ def _base(spec):
             "as_of": None,
             "hi52": None,
             "lo52": None,
+            "ma200": None,
+            "ma200_gap_pct": None,
+            "mdd_pct": None,
+            "closes200": [],
             "history": [],
             "ok": False,
             "stale": False,
@@ -315,6 +422,9 @@ def build_payload(prev_payload=None):
         ("usdkrw", lambda: yahoo("KRW=X")),
         ("vix", lambda: yahoo("^VIX")),
         ("kospi", lambda: yahoo("^KS11")),
+        ("sp500", lambda: yahoo("^GSPC")),
+        ("ndx", lambda: yahoo("^NDX")),
+        ("sox", lambda: yahoo("^SOX")),
         ("tnx", lambda: yahoo("^TNX")),
         ("irx", lambda: yahoo("^IRX")),
         ("fear_greed", cnn_fear_greed),
@@ -371,7 +481,7 @@ def build_payload(prev_payload=None):
             metrics.append(m)
             continue
 
-        d = out.get(mid)
+        d = out.get(SOURCE_KEY.get(mid, mid))
         if not d:
             metrics.append(_fallback(spec, prev.get(mid)))
             continue
@@ -392,6 +502,10 @@ def build_payload(prev_payload=None):
                 "ok": True,
             }
         )
+        if spec.get("ma_stats"):
+            m.update(_ma_stats(d["history"], value))
+            if spec.get("judge") == "mdd":
+                m["history"] = _spark(_mdd_history(d["history"]))
         if mid == "fear_greed":
             m.update(
                 {
