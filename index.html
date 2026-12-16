@@ -101,6 +101,16 @@
   .hit.st-calm{color:var(--calm);border-color:var(--calm-line)}
   .hit-tag{font-size:10.5px;opacity:.85}
   .hd-foot{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:9px 2px 0;font-size:11.5px;color:var(--muted);font-family:var(--mono)}
+  .live-badge{display:inline-flex;align-items:center;gap:5px;font-weight:700;color:var(--ink-2);letter-spacing:0}
+  .live-badge::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--line-2);flex:0 0 auto}
+  .live-badge[data-state="loading"]{color:var(--warn)}
+  .live-badge[data-state="loading"]::before{background:var(--warn);animation:pulse 1s ease-in-out infinite}
+  .live-badge[data-state="live"]{color:var(--calm)}
+  .live-badge[data-state="live"]::before{background:var(--calm);box-shadow:0 0 0 3px var(--calm-bg)}
+  .live-badge[data-state="partial"]{color:var(--warn)}
+  .live-badge[data-state="partial"]::before{background:var(--warn)}
+  .live-badge[data-state="cache"]::before{background:var(--muted)}
+  @keyframes pulse{0%,100%{opacity:.25}50%{opacity:1}}
 
   /* ---------- cards ---------- */
   .grid{display:grid;grid-template-columns:1fr;gap:10px;margin-top:14px}
@@ -167,6 +177,9 @@
   .state-txt{font-size:11px;font-weight:700}
   .state-txt .k{font-family:var(--mono);font-weight:600}
   .src{font-family:var(--mono);font-size:9.5px;color:var(--muted);letter-spacing:.02em}
+  .src .live-dot{display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--calm);margin:0 3px 0 5px;vertical-align:middle;box-shadow:0 0 0 2px var(--calm-bg)}
+  .src[data-live="live"]{color:var(--calm)}
+  .src .cache-tag{display:inline-block;margin-left:5px;padding:0 4px;border-radius:4px;border:1px solid var(--line-2);font-size:9px;color:var(--muted)}
   .stale-tag{font-size:9.5px;font-weight:700;color:var(--muted);border:1px solid var(--line-2);border-radius:5px;padding:1px 4px}
 
   .thr{margin-top:2px;padding:9px 10px;border-radius:9px;background:var(--surface-2);border:1px solid var(--line)}
@@ -288,6 +301,8 @@
     </section>
 
     <div class="hd-foot">
+      <span class="live-badge" id="liveBadge" data-state="idle">대기 중</span>
+      <span aria-hidden="true">·</span>
       <span id="asOf">기준 —</span>
       <span aria-hidden="true">·</span>
       <span id="fetchedAt">갱신 —</span>
@@ -326,12 +341,13 @@
     </div>
 
     <section class="ask-box">
-      <p>기준선은 이 브라우저에만 저장되고, 판단 메모도 이 기기에서만 남습니다. 데이터는 몇 시간마다 자동으로 새로 받아 옵니다.</p>
+      <p>앱을 열 때마다 브라우저가 실시간 시세를 직접 받아 옵니다. 실시간 조회가 막히면 마지막으로 저장해 둔 값으로 보여 드려요.</p>
+      <p>기준선은 이 브라우저에만 저장되고, 판단 메모도 이 기기에서만 남습니다.</p>
       <p>화면의 수치는 조회 시점 기준이며 투자 권유가 아닙니다.</p>
     </section>
 
     <footer>
-      <p>출처: 야후 파이낸스(환율·VIX·코스피·미 국채), CNN Fear &amp; Greed. 값은 조회 시점 기준이며 투자 권유가 아닙니다.</p>
+      <p>출처: 야후 파이낸스(환율·VIX·코스피·미 국채), CNN Fear &amp; Greed. 실시간 값은 브라우저가 조회 시점에 직접 받아 오고, 실패하면 저장된 스냅샷을 씁니다. 투자 권유가 아닙니다.</p>
     </footer>
   </main>
 </div>
@@ -342,7 +358,7 @@
   "use strict";
 
   var ST = { calm:"안정", warn:"주의", fear:"공포", na:"—" };
-  var S = { data:null, lastFetch:0, busy:false, open:{} };
+  var S = { data:null, lastFetch:0, busy:false, open:{}, liveBusy:false, lastLive:0, liveSnap:null };
 
   function $(s, r){ return (r||document).querySelector(s); }
   function $$(s, r){ return Array.prototype.slice.call((r||document).querySelectorAll(s)); }
@@ -371,6 +387,15 @@
     var p = String(iso).split("-");
     if(p.length < 3) return String(iso);
     return Number(p[1]) + "/" + Number(p[2]);
+  }
+  function hhmm(t){
+    var d = t ? new Date(t) : new Date();
+    if(isNaN(d.getTime())) return "—";
+    return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+  }
+  function round(v, n){
+    var p = Math.pow(10, (n === undefined ? 4 : n));
+    return Math.round(Number(v) * p) / p;
   }
   function toast(msg){
     var el = $("#toast");
@@ -538,6 +563,16 @@
       extra = " · 10년 " + fmt(m.ten_year, 2) + "% / 3개월 " + fmt(m.three_month, 2) + "%";
     }
     var stale = m.stale ? '<span class="stale-tag">지난 값</span>' : "";
+    var srcTxt = esc(m.source || "");
+    var liveAttr = "";
+    if(m._live === "live"){
+      liveAttr = ' data-live="live"';
+      srcTxt += '<b class="live-dot" aria-hidden="true"></b>실시간 ' + hhmm(m._liveAt);
+    } else if(m._live === "cache"){
+      srcTxt += '<span class="cache-tag">캐시' + (m.as_of ? " " + shortDay(m.as_of) : "") + '</span>';
+    } else if(m.as_of){
+      srcTxt += " " + shortDay(m.as_of);
+    }
 
     return '<article class="card" data-id="'+esc(m.id)+'" data-st="'+st+'">' +
       '<div class="card-hd">' +
@@ -556,7 +591,7 @@
       rangeHtml(m) +
       thrHtml(m, th) +
       '<div class="card-ft"><span class="state-txt">' + stateTxt + extra + '</span>' +
-        '<span class="src">' + esc(m.source||"") + (m.as_of ? " " + shortDay(m.as_of) : "") + '</span></div>' +
+        '<span class="src"' + liveAttr + '>' + srcTxt + '</span></div>' +
       stale +
     '</article>';
   }
@@ -567,7 +602,7 @@
       grid.innerHTML = '<div class="err">시장 데이터를 받지 못했어요. 잠시 뒤 새로고침을 눌러 주세요.<br>' +
         '<button type="button" id="retryBtn">다시 시도</button></div>';
       var rb = $("#retryBtn");
-      if(rb) rb.addEventListener("click", function(){ fetchData(false); });
+      if(rb) rb.addEventListener("click", function(){ fetchData(); refreshLive(true); });
       return;
     }
     grid.innerHTML = S.data.metrics.map(cardHtml).join("");
@@ -817,12 +852,8 @@
     toast("기록했어요");
   }
 
-  /* ---------------- data ---------------- */
-  function paint(){
-    renderGrid();
-    renderHero();
-    renderComps();
-    renderNotes();
+  /* ---------------- data (snapshot) ---------------- */
+  function renderMeta(){
     var asOf = (S.data && S.data.as_of) ? (function(){
       var p = String(S.data.as_of).split("-");
       if(p.length < 3) return S.data.as_of;
@@ -833,57 +864,403 @@
     if(ft){
       var g = (S.data && S.data.generated_at) ? new Date(S.data.generated_at) : null;
       if(g && !isNaN(g.getTime())){
-        ft.textContent = "자료 갱신 " + (g.getMonth() + 1) + "/" + g.getDate() + " " +
-          ("0" + g.getHours()).slice(-2) + ":" + ("0" + g.getMinutes()).slice(-2);
+        ft.textContent = "저장본 " + (g.getMonth() + 1) + "/" + g.getDate() + " " + hhmm(g.getTime());
       } else if(S.data && S.data.as_of){
-        ft.textContent = "자료 갱신 " + shortDay(S.data.as_of);
+        ft.textContent = "저장본 " + shortDay(S.data.as_of);
       } else {
-        ft.textContent = "자료 갱신 —";
+        ft.textContent = "저장본 —";
       }
     }
   }
 
-  function fetchData(manual){
-    if(S.busy) return;
+  function paint(){
+    renderGrid();
+    renderHero();
+    renderComps();
+    renderNotes();
+    renderMeta();
+  }
+
+  function isEditingThreshold(){
+    var ae = document.activeElement;
+    return !!(ae && ae.tagName === "INPUT" && ae.closest && ae.closest("#grid"));
+  }
+
+  /* re-paint after a live update without yanking a threshold field being edited */
+  function paintLive(){
+    if(isEditingThreshold()){
+      renderHero();
+      renderComps();
+      renderMeta();
+    } else {
+      paint();
+    }
+  }
+
+  function fetchData(){
+    if(S.busy) return Promise.resolve(false);
     S.busy = true;
-    var btn = $("#btnRefresh");
-    btn.classList.add("spin");
-    btn.disabled = true;
-    $("#refreshLabel").textContent = "불러오는 중";
     var url = "data/market.json?t=" + Date.now();
-    fetch(url, { cache:"no-store" })
+    return fetch(url, { cache:"no-store" })
       .then(function(r){ if(!r.ok) throw new Error("http " + r.status); return r.json(); })
       .then(function(j){
         if(!j || !j.metrics) throw new Error("bad payload");
         S.data = j;
         S.lastFetch = Date.now();
-        paint();
-        if(manual) toast(j.metrics.length ? "자료를 다시 불러왔어요" : "값을 받지 못했어요");
+        if(S.liveSnap){ applyLive(S.liveSnap); S.liveSnap = null; }
+        paintLive();
+        return true;
       })
       .catch(function(){
         if(!S.data || !S.data.metrics || !S.data.metrics.length) paint();
-        if(manual) toast("새로고침에 실패했어요. 마지막 값을 보여 드려요");
+        return false;
       })
-      .then(function(){
+      .then(function(ok){
         S.busy = false;
-        btn.classList.remove("spin");
-        btn.disabled = false;
-        $("#refreshLabel").textContent = "새로고침";
+        return ok;
       });
   }
 
-  function boot(){
-    fetchData(false);
+  /* ---------------- live (browser fetch) ----------------
+     Verified from https://kimtaeyoun0917.github.io in a real browser:
+       · r.jina.ai + Yahoo chart/spark (CORS 허용 · 원본 주소도 함께 넘김)
+       · r.jina.ai + CNN fear & greed
+       · open.er-api.com / latest.currency-api.pages.dev (직접 CORS 허용, 환율 예비)
+  ---------------------------------------------------------- */
+  var LIVE = {
+    proxy: "https://r.jina.ai/",
+    spark: "https://query1.finance.yahoo.com/v7/finance/spark?symbols=KRW%3DX,%5EVIX,%5EKS11,%5ETNX,%5EIRX&range=5d&interval=1d",
+    cnn: "https://production.dataviz.cnn.io/index/fearandgreed/graphdata",
+    fx: ["https://open.er-api.com/v6/latest/USD", "https://latest.currency-api.pages.dev/v1/currencies/usd.json"],
+    slow: 16000,
+    fast: 10000
+  };
+  var SYM = { usdkrw:"KRW=X", vix:"^VIX", kospi:"^KS11", tnx:"^TNX", irx:"^IRX" };
+  var RATING_KO = {
+    "extreme fear":"극단적 공포", "fear":"공포", "neutral":"중립",
+    "greed":"탐욕", "extreme greed":"극단적 탐욕"
+  };
+  var CNN_COMPS = [
+    ["market_momentum_sp500", "시장 모멘텀", "S&P500 vs 125일선"],
+    ["stock_price_strength", "주가 강도", "52주 고점 대비"],
+    ["stock_price_breadth", "주가 폭", "상승 vs 하락 종목"],
+    ["put_call_options", "풋/콜 비율", "옵션 심리"],
+    ["market_volatility_vix", "시장 변동성", "VIX vs 50일선"],
+    ["junk_bond_demand", "정크본드 수요", "회사채 스프레드"],
+    ["safe_haven_demand", "안전자산 선호", "주식 vs 채권"]
+  ];
+
+  function getText(url, ms){
+    var ctl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+    var timer = setTimeout(function(){ if(ctl) ctl.abort(); }, ms || LIVE.fast);
+    var opt = { cache:"no-store" };
+    if(ctl) opt.signal = ctl.signal;
+    return fetch(url, opt)
+      .then(function(r){
+        if(!r.ok) throw new Error("http " + r.status);
+        return r.text();
+      })
+      .then(function(t){ clearTimeout(timer); return t; })
+      .catch(function(e){ clearTimeout(timer); throw e; });
   }
 
-  $("#btnRefresh").addEventListener("click", function(){ fetchData(true); });
+  function jsonLoose(txt){
+    var s = String(txt == null ? "" : txt);
+    var i = s.indexOf("{");
+    if(i < 0) throw new Error("json 없음");
+    return JSON.parse(s.slice(i));
+  }
+
+  /* try each route in order; resolves with the first one that parses */
+  function routeChain(paths, ms){
+    var i = 0;
+    function step(){
+      if(i >= paths.length) return Promise.reject(new Error("no route"));
+      var p = paths[++i - 1];
+      return getText(p.url, p.ms || ms)
+        .then(function(t){ return p.raw ? JSON.parse(t) : jsonLoose(t); })
+        .catch(function(e){ return step(); });
+    }
+    return step();
+  }
+
+  function dayIn(tz, sec){
+    try {
+      return new Date(sec * 1000).toLocaleDateString("en-CA", {
+        timeZone: tz || "UTC", year:"numeric", month:"2-digit", day:"2-digit"
+      });
+    } catch(e){
+      return new Date(sec * 1000).toISOString().slice(0, 10);
+    }
+  }
+
+  function snapSymbol(entry){
+    var resp = (entry.response && entry.response[0]) || null;
+    if(!resp) throw new Error("no response");
+    var meta = resp.meta || {};
+    var tz = meta.exchangeTimezoneName || "UTC";
+    var ts = resp.timestamp || [];
+    var q = ((resp.indicators || {}).quote || [{}])[0] || {};
+    var closes = q.close || [];
+    var series = {}, days = [];
+    for(var i = 0; i < ts.length; i++){
+      var c = closes[i];
+      if(c === null || c === undefined || !isFinite(Number(c))) continue;
+      var d = dayIn(tz, ts[i]);
+      if(series[d] === undefined) days.push(d);
+      series[d] = Number(c);
+    }
+    if(!days.length) throw new Error("empty series");
+    days.sort();
+    var price = (meta.regularMarketPrice === null || meta.regularMarketPrice === undefined)
+      ? series[days[days.length - 1]] : Number(meta.regularMarketPrice);
+    if(!isFinite(price)) throw new Error("no price");
+    var curDay = meta.regularMarketTime ? dayIn(tz, meta.regularMarketTime) : days[days.length - 1];
+    var before = days.filter(function(d){ return d < curDay; });
+    var prevDay = before.length ? before[before.length - 1] : null;
+    return {
+      value: price,
+      prev: prevDay ? series[prevDay] : null,
+      prevDay: prevDay,
+      curDay: curDay
+    };
+  }
+
+  function liveYahoo(){
+    var routes = [
+      { url: LIVE.proxy + LIVE.spark, ms: LIVE.fast },
+      { url: LIVE.proxy + LIVE.spark.replace("query1.", "query2."), ms: LIVE.fast }
+    ];
+    return routeChain(routes, LIVE.fast).then(function(j){
+      var res = (j && j.spark && j.spark.result) || [];
+      if(!res.length) throw new Error("spark 없음");
+      var want = {}, out = {};
+      for(var k in SYM){ want[SYM[k]] = k; }
+      res.forEach(function(entry){
+        var mid = want[entry && entry.symbol];
+        if(!mid) return;
+        try { out[mid] = snapSymbol(entry); } catch(e){}
+      });
+      if(!out.usdkrw && !out.vix && !out.kospi) throw new Error("쓸 수 있는 값 없음");
+      return out;
+    });
+  }
+
+  function liveCnn(){
+    return routeChain([{ url: LIVE.proxy + LIVE.cnn, ms: LIVE.slow }], LIVE.slow).then(function(d){
+      var fg = d && d.fear_and_greed;
+      if(!fg || !isFinite(Number(fg.score))) throw new Error("fear&greed 없음");
+      var stamp = String(fg.timestamp || "");
+      var comps = CNN_COMPS.map(function(c){
+        var item = d[c[0]] || {};
+        var s = item.score;
+        var rating = item.rating;
+        return {
+          id: c[0], label: c[1], sub: c[2],
+          score: (s === null || s === undefined) ? null : round(Number(s), 1),
+          rating: rating || null,
+          rating_ko: RATING_KO[rating] || rating || ""
+        };
+      });
+      return {
+        value: Number(fg.score),
+        prev: (fg.previous_close === null || fg.previous_close === undefined) ? null : Number(fg.previous_close),
+        prevDay: null,
+        curDay: stamp.length >= 10 ? stamp.slice(0, 10) : null,
+        rating: fg.rating || null,
+        rating_ko: RATING_KO[fg.rating] || fg.rating || "",
+        week: (fg.previous_1_week === null || fg.previous_1_week === undefined) ? null : Number(fg.previous_1_week),
+        month: (fg.previous_1_month === null || fg.previous_1_month === undefined) ? null : Number(fg.previous_1_month),
+        comps: comps
+      };
+    });
+  }
+
+  /* 환율 예비 경로: 직접 CORS가 열린 두 곳 (전일값은 없음) */
+  function liveFx(){
+    var routes = [
+      { url: LIVE.fx[0], raw: true, ms: LIVE.fast },
+      { url: LIVE.fx[1], raw: true, ms: LIVE.fast }
+    ];
+    return routeChain(routes, LIVE.fast).then(function(j){
+      var v = null, day = null;
+      if(j && j.rates && j.rates.KRW){ v = Number(j.rates.KRW); }
+      if(!isFinite(v) && j && j.usd && j.usd.krw){ v = Number(j.usd.krw); }
+      if(j && j.time_last_update_unix) day = dayIn("Asia/Seoul", Number(j.time_last_update_unix));
+      if(j && j.date) day = String(j.date);
+      if(!isFinite(v)) throw new Error("환율 없음");
+      return { value: v, prev: null, prevDay: null, curDay: day };
+    });
+  }
+
+  function spreadOf(tnx, irx){
+    var value = tnx.value - irx.value;
+    var chg = null, pct = null;
+    if(tnx.prev !== null && tnx.prev !== undefined && irx.prev !== null && irx.prev !== undefined){
+      var base = tnx.prev - irx.prev;
+      chg = value - base;
+      pct = base ? round(chg / Math.abs(base) * 100, 1) : null;
+    }
+    return {
+      value: value, change: chg, change_pct: pct,
+      prevDay: tnx.prevDay || null, curDay: tnx.curDay || null,
+      ten_year: tnx.value, three_month: irx.value
+    };
+  }
+
+  function touchHistory(m, day, v){
+    if(!day) return;
+    var h = m.history || [];
+    if(!h.length){ m.history = [[day, round(v, 4)]]; return; }
+    var last = h[h.length - 1];
+    if(String(last[0]) === String(day)){ last[1] = round(v, 4); }
+    else if(String(last[0]) < String(day)){
+      h.push([day, round(v, 4)]);
+      if(h.length > 70) h.shift();
+    }
+  }
+
+  function applyPatch(m, p){
+    var v = Number(p.value);
+    if(!isFinite(v)) return false;
+    m.value = round(v, 4);
+    if(p.change !== undefined && p.change !== null){
+      m.change = round(Number(p.change), 4);
+      m.change_pct = (p.change_pct === undefined || p.change_pct === null) ? null : round(Number(p.change_pct), 2);
+    } else if(p.prev !== null && p.prev !== undefined && isFinite(Number(p.prev))){
+      var prev = Number(p.prev);
+      m.change = round(v - prev, 4);
+      m.change_pct = prev ? round((v / prev - 1) * 100, 2) : null;
+    } else {
+      m.change = null;
+      m.change_pct = null;
+    }
+    if(p.prevDay) m.ref_day = p.prevDay;
+    if(p.curDay) m.as_of = p.curDay;
+    if(p.ten_year !== undefined) m.ten_year = round(p.ten_year, 3);
+    if(p.three_month !== undefined) m.three_month = round(p.three_month, 3);
+    if(m.id === "fear_greed"){
+      if(p.rating_ko) m.rating_ko = p.rating_ko;
+      if(p.rating) m.rating = p.rating;
+      if(p.week !== undefined && p.week !== null) m.week = round(p.week, 1);
+      if(p.month !== undefined && p.month !== null) m.month = round(p.month, 1);
+      m.ref_day = null;   /* CNN은 전일 종가 대신 previous_close와 비교합니다 */
+    }
+    m.stale = false;
+    touchHistory(m, p.curDay || m.as_of, m.value);
+    if(m.hi52 === null || m.hi52 === undefined || m.value > m.hi52) m.hi52 = round(m.value, 4);
+    if(m.lo52 === null || m.lo52 === undefined || m.value < m.lo52) m.lo52 = round(m.value, 4);
+    return true;
+  }
+
+  function applyLive(snap){
+    var d = S.data;
+    if(!d || !d.metrics) return 0;
+    var live = 0;
+    d.metrics.forEach(function(m){
+      var p = snap.patches[m.id];
+      if(p && applyPatch(m, p)){
+        m._live = "live";
+        m._liveAt = snap.at;
+        live++;
+      } else {
+        m._live = "cache";
+        m._liveAt = null;
+      }
+    });
+    if(snap.comps && snap.comps.length) d.cnn_components = snap.comps;
+    d.live_at = snap.at;
+    d.live_count = live;
+    return live;
+  }
+
+  function setLiveHead(state, live, at){
+    var el = $("#liveBadge");
+    if(!el) return;
+    el.setAttribute("data-state", state);
+    if(state === "loading") el.textContent = "실시간 갱신 중…";
+    else if(state === "live") el.textContent = "실시간 " + hhmm(at) + " 갱신";
+    else if(state === "partial") el.textContent = "일부 실시간 " + live + "/" + 5 + " · " + hhmm(at);
+    else if(state === "cache") el.textContent = "실시간 실패 · 저장본 표시";
+    else el.textContent = "대기 중";
+  }
+
+  function refreshLive(manual){
+    if(S.liveBusy){
+      if(manual) toast("이미 갱신 중이에요");
+      return Promise.resolve(false);
+    }
+    S.liveBusy = true;
+    S.lastLive = Date.now();
+    setLiveHead("loading");
+    var btn = $("#btnRefresh");
+    if(btn){ btn.classList.add("spin"); btn.disabled = true; }
+    $("#refreshLabel").textContent = "갱신 중";
+
+    var yJob = liveYahoo().then(function(o){ return o; }, function(){ return null; });
+    var cJob = liveCnn().then(function(o){ return o; }, function(){ return null; });
+
+    return Promise.all([yJob, cJob]).then(function(rs){
+      var y = rs[0], c = rs[1];
+      var patches = {};
+      if(y){
+        ["usdkrw", "vix", "kospi"].forEach(function(id){ if(y[id]) patches[id] = y[id]; });
+        if(y.tnx && y.irx){
+          patches.tnx = y.tnx;
+          patches.irx = y.irx;
+          patches.yield_spread = spreadOf(y.tnx, y.irx);
+        }
+      }
+      if(c) patches.fear_greed = c;
+      var fxJob = patches.usdkrw ? Promise.resolve() :
+        liveFx().then(function(fx){ patches.usdkrw = fx; }, function(){});
+      return fxJob.then(function(){
+        var at = Date.now();
+        var snap = { patches: patches, comps: (c && c.comps) || null, at: at };
+        var live = 0;
+        if(!S.data){
+          S.liveSnap = snap;
+          ["usdkrw", "vix", "kospi", "fear_greed", "yield_spread"].forEach(function(id){
+            if(patches[id]) live++;
+          });
+        } else live = applyLive(snap);
+        if(S.data) paintLive();
+        setLiveHead(live >= 5 ? "live" : (live > 0 ? "partial" : "cache"), live, at);
+        if(manual){
+          if(live >= 5) toast("실시간 시세로 갱신했어요 · " + hhmm(at));
+          else if(live > 0) toast("일부 지표만 실시간으로 받았어요 · " + hhmm(at));
+          else toast("실시간 조회가 막혀 저장본을 보여 드려요");
+        }
+        return live > 0;
+      });
+    }).catch(function(){
+      setLiveHead("cache");
+      if(manual) toast("실시간 조회에 실패했어요 · 저장본 유지");
+      return false;
+    }).then(function(ok){
+      S.liveBusy = false;
+      if(btn){ btn.classList.remove("spin"); btn.disabled = false; }
+      $("#refreshLabel").textContent = "새로고침";
+      return ok;
+    });
+  }
+
+  function boot(){
+    fetchData();          /* 저장본으로 0.1초 안에 먼저 그림 */
+    refreshLive(false);   /* 곧바로 브라우저 실시간 갱신 시작 */
+  }
+
+  $("#btnRefresh").addEventListener("click", function(){
+    refreshLive(true);
+    if(!S.data) fetchData();
+  });
 
   document.addEventListener("visibilitychange", function(){
     if(document.hidden) return;
-    if(Date.now() - S.lastFetch < 90000) return;
-    var ae = document.activeElement;
-    if(ae && ae.closest && ae.closest("#grid")) return;   /* don't yank a field being edited */
-    fetchData(false);
+    if(Date.now() - S.lastLive >= 60000){
+      refreshLive(false);                    /* 탭으로 돌아오면 자동 갱신 (60초 쿨다운) */
+    }
+    if(Date.now() - S.lastFetch > 600000) fetchData();
   });
 
   $("#noteForm").addEventListener("submit", function(e){

@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>live source probe</title>
+<style>
+  body{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;margin:16px;background:#111;color:#eee;line-height:1.5}
+  h1{font-size:15px;margin:0 0 10px}
+  .row{padding:4px 6px;border-bottom:1px solid #2a2a2a;white-space:pre-wrap;word-break:break-all}
+  .pass{color:#5ee08a}
+  .fail{color:#ff7b6b}
+  .info{color:#9bb7ff}
+</style>
+</head>
+<body>
+<h1>live source probe — real browser CORS check</h1>
+<div id="out"></div>
+<pre id="raw" style="display:none"></pre>
+<script>
+(function(){
+  var out = document.getElementById('out');
+  function line(cls, text){
+    var d = document.createElement('div');
+    d.className = 'row ' + cls;
+    d.textContent = text;
+    out.appendChild(d);
+  }
+  window.addEventListener('error', function(e){ line('fail', 'JS ERROR: ' + e.message); });
+
+  var PROXY = 'https://r.jina.ai/';
+  var SPARK = 'https://query1.finance.yahoo.com/v7/finance/spark?symbols=KRW%3DX,%5EVIX,%5EKS11,%5ETNX,%5EIRX&range=5d&interval=1d';
+  var CNN = 'https://production.dataviz.cnn.io/index/fearandgreed/graphdata';
+
+  var CASES = [
+    ['A jina+spark(q1)', PROXY + SPARK, 'jina-spark'],
+    ['B jina+spark(q2)', PROXY + SPARK.replace('query1.', 'query2.'), 'jina-spark'],
+    ['C jina+cnn', PROXY + CNN, 'jina-cnn'],
+    ['D jina+chart(KRW=X)', PROXY + 'https://query1.finance.yahoo.com/v8/finance/chart/KRW%3DX?range=5d&interval=1d', 'jina-chart'],
+    ['E er-api direct', 'https://open.er-api.com/v6/latest/USD', 'er-api'],
+    ['F currency-api direct', 'https://latest.currency-api.pages.dev/v1/currencies/usd.json', 'currency-api'],
+    ['G allorigins(raw)', 'https://api.allorigins.win/raw?url=' + encodeURIComponent(SPARK), 'jina-spark'],
+    ['H codetabs', 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(SPARK), 'jina-spark']
+  ];
+
+  function jsonLoose(t){
+    var i = String(t).indexOf('{');
+    if(i < 0) throw new Error('no json');
+    return JSON.parse(String(t).slice(i));
+  }
+
+  function summarize(kind, j){
+    if(kind === 'jina-spark'){
+      var res = j.spark.result, names = [];
+      res.forEach(function(e){ names.push(e.symbol + '=' + ((e.response[0].meta || {}).regularMarketPrice)); });
+      return names.join(' ');
+    }
+    if(kind === 'jina-chart'){
+      var m = j.chart.result[0].meta;
+      return m.symbol + '=' + m.regularMarketPrice;
+    }
+    if(kind === 'jina-cnn'){
+      var fg = j.fear_and_greed;
+      return 'score=' + fg.score + ' rating=' + fg.rating + ' comps=' + ['market_momentum_sp500','junk_bond_demand'].map(function(k){ return (j[k] && j[k].score); }).join(',');
+    }
+    if(kind === 'er-api') return 'KRW=' + (j.rates && j.rates.KRW);
+    if(kind === 'currency-api') return 'date=' + j.date + ' krw=' + (j.usd && j.usd.krw);
+    return JSON.stringify(j).slice(0, 80);
+  }
+
+  var i = 0;
+  function next(){
+    if(i >= CASES.length){ line('info', 'DONE'); return; }
+    var c = CASES[i++];
+    var t0 = Date.now();
+    fetch(c[1], { cache:'no-store' })
+      .then(function(r){
+        return r.text().then(function(t){
+          if(!r.ok) throw new Error('http ' + r.status + ' :: ' + t.slice(0, 60));
+          return t;
+        });
+      })
+      .then(function(t){
+        var j = jsonLoose(t);
+        line('pass', 'PASS  ' + c[0] + '  ' + (Date.now() - t0) + 'ms  ' + summarize(c[2], j));
+      })
+      .catch(function(e){
+        line('fail', 'FAIL  ' + c[0] + '  ' + (Date.now() - t0) + 'ms  ' + (e && e.message));
+      })
+      .then(function(){ setTimeout(next, 250); });
+  }
+  next();
+})();
+</script>
+</body>
+</html>
