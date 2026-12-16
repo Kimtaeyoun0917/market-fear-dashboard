@@ -323,6 +323,10 @@
     font-family:var(--sans);font-size:10.5px;font-weight:700;-webkit-tap-highlight-color:transparent;
   }
   .del-card[data-arm="1"]{color:var(--fear);border-color:var(--fear-line);background:var(--fear-bg);font-size:10px}
+  .del-bar{display:flex;align-items:center;justify-content:flex-end;gap:6px;padding:7px 9px;border-radius:9px;border:1px solid var(--fear-line);background:var(--fear-bg);font-size:11px;font-weight:700;color:var(--fear-2)}
+  .del-bar span{margin-right:auto}
+  .del-bar button{padding:4px 9px;border-radius:7px;border:1px solid var(--line-2);background:var(--surface);color:var(--ink);font-family:var(--sans);font-size:11px;font-weight:700;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .del-bar button.del-yes{background:var(--fear);border-color:var(--fear);color:#fff}
   .modal{position:fixed;inset:0;z-index:30;display:flex;align-items:flex-end;justify-content:center}
   .modal[hidden]{display:none}
   @media (min-width:700px){.modal{align-items:center}}
@@ -1488,17 +1492,20 @@
     });
     $$(".del-card", grid).forEach(function(btn){
       btn.addEventListener("click", function(){
-        if(btn.getAttribute("data-arm") !== "1"){
-          btn.setAttribute("data-arm", "1");
-          btn.textContent = "삭제?";
-          clearTimeout(btn._armT);
-          btn._armT = setTimeout(function(){
-            if(btn.parentNode){ btn.removeAttribute("data-arm"); btn.textContent = "✕"; }
-          }, 2600);
-          return;
-        }
         var card = btn.closest(".card");
-        if(card) deleteCustomCard(card.getAttribute("data-id"));
+        if(!card) return;
+        var old = $(".del-bar", card);
+        if(old){ old.remove(); return; }
+        var bar = document.createElement("div");
+        bar.className = "del-bar";
+        bar.innerHTML = '<span>이 카드를 삭제할까요?</span>' +
+          '<button type="button" class="del-yes">삭제</button>' +
+          '<button type="button" class="del-no">취소</button>';
+        card.appendChild(bar);
+        $(".del-yes", bar).addEventListener("click", function(){
+          deleteCustomCard(card.getAttribute("data-id"));
+        });
+        $(".del-no", bar).addEventListener("click", function(){ bar.remove(); });
       });
     });
   }
