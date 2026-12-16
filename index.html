@@ -2420,11 +2420,17 @@
       var ev = promptEvent;
       promptEvent = null;
       btn.disabled = true;
-      ev.prompt();
-      ev.userChoice.then(function(choice){
+      var settle = function(){
         btn.disabled = false;
+        clearTimeout(guard);
+      };
+      /* 브라우저가 프롬프트를 띄우지 못하는 환경에서도 버튼이 잠긴 채로 남지 않게 */
+      var guard = setTimeout(settle, 12000);
+      try { ev.prompt(); } catch(e){ settle(); return; }
+      ev.userChoice.then(function(choice){
+        settle();
         if(choice && choice.outcome === "accepted") hideBtn();
-      }, function(){ btn.disabled = false; });
+      }, function(){ settle(); });
     });
   }
 
