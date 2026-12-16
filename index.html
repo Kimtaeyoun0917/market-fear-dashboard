@@ -193,7 +193,21 @@
   }
   .screen .spark{display:block;width:100%;height:66px}
   .screen .no-spark{height:66px;display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--muted)}
-  .screen-ft{display:flex;justify-content:space-between;font-family:var(--mono);font-size:9px;color:var(--muted);padding:0 2px 1px}
+  .screen-ft{display:flex;justify-content:space-between;gap:6px;font-family:var(--mono);font-size:9px;color:var(--muted);padding:0 2px 1px}
+  .screen-ft .cap{color:var(--warn)}
+  .plot{position:relative;touch-action:pan-y;-webkit-user-select:none;user-select:none;cursor:crosshair}
+  .plot .spark{display:block;width:100%;height:66px}
+  .chart-vline{position:absolute;top:0;bottom:0;width:1px;background:var(--ink-2);opacity:.6;pointer-events:none;z-index:1}
+  .chart-dot{position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--ink);border:2px solid var(--surface);box-shadow:0 0 0 1px var(--ink-2);pointer-events:none;z-index:2}
+  .chart-tip{position:absolute;top:1px;z-index:3;padding:2px 6px;border-radius:6px;background:var(--surface);border:1px solid var(--line-2);box-shadow:0 2px 8px rgba(0,0,0,.14);font-family:var(--mono);font-size:10.5px;font-weight:700;color:var(--ink);white-space:nowrap;pointer-events:none;line-height:1.4}
+  .chart-tip.left{left:2px} .chart-tip.right{right:2px}
+  .chart-tip .tk{color:var(--muted);font-weight:600;margin-left:2px}
+  .chart-vline[hidden],.chart-dot[hidden],.chart-tip[hidden]{display:none}
+  .grp-lbl{font-size:10.5px;font-weight:700;color:var(--muted);margin-right:2px;white-space:nowrap}
+  .range-toggle,.ori-toggle{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap}
+  .range-btn,.ori-btn{padding:7px 10px;font-size:11.5px}
+  .range-status{font-family:var(--mono);font-size:10.5px;color:var(--warn);font-weight:600}
+  .range-status[hidden]{display:none}
 
   .range{display:flex;flex-direction:column;gap:3px}
   .range-track{position:relative;height:4px;border-radius:3px;background:var(--line);background:linear-gradient(90deg, color-mix(in srgb,var(--calm) 55%, var(--line)), color-mix(in srgb,var(--warn) 55%, var(--line)), color-mix(in srgb,var(--fear) 55%, var(--line)))}
@@ -483,6 +497,19 @@
         <button class="ord-btn cur-btn" type="button" data-cur="krw" aria-pressed="false">🇰🇷 원화(KRW)</button>
         <span class="fx-hint" id="fxHint"></span>
       </div>
+      <div class="range-toggle" id="rangeToggle" role="group" aria-label="차트 기간">
+        <span class="grp-lbl">기간</span>
+        <button class="ord-btn range-btn" type="button" data-range="1y" aria-pressed="true">1년</button>
+        <button class="ord-btn range-btn" type="button" data-range="5y" aria-pressed="false">5년</button>
+        <button class="ord-btn range-btn" type="button" data-range="10y" aria-pressed="false">10년</button>
+        <button class="ord-btn range-btn" type="button" data-range="max" aria-pressed="false">최대</button>
+      </div>
+      <div class="ori-toggle" id="oriToggle" role="group" aria-label="화면 방향">
+        <span class="grp-lbl">화면</span>
+        <button class="ord-btn ori-btn" type="button" data-ori="portrait" aria-pressed="true">세로</button>
+        <button class="ord-btn ori-btn" type="button" data-ori="landscape" aria-pressed="false">가로</button>
+      </div>
+      <span class="range-status" id="rangeStatus" hidden></span>
       <span class="order-hint" id="orderHint" hidden>◀ ▶ 로 카드를 옮기면 바로 저장돼요</span>
     </div>
 
@@ -597,7 +624,9 @@
   var ST = { calm:"안정", warn:"주의", fear:"공포", na:"—" };
   var S = { data:null, lastFetch:0, busy:false, open:{}, liveBusy:false, lastLive:0, liveSnap:null, orderEdit:false,
             customMetrics:{}, customBusy:false, previewCache:{}, pendingLookups:{}, preview:null, previewToken:0,
-            addMode:"mdd", addAuto:false, addBusy:false, delArmed:null };
+            addMode:"mdd", addAuto:false, addBusy:false, delArmed:null,
+            range:"1y", rangeCache:{}, rangeJobs:{}, cnnHist:null, cnnJob:null, naverHist:null, naverJob:null,
+            hover:{}, chartGeo:{} };
 
   function $(s, r){ return (r||document).querySelector(s); }
   function $$(s, r){ return Array.prototype.slice.call((r||document).querySelectorAll(s)); }
@@ -719,14 +748,109 @@
     });
     setCurUi();
   }
-  /* 설치한 앱(PWA)에서는 세로 화면으로 고정 시도 (브라우저 탭은 정책상 무시될 수 있음) */
-  function lockPortrait(){
+  /* ---------------- 기간 선택 (localStorage: chart_range) ----------------
+     1년(1d) · 5년(1wk) · 10년(1mo) · 최대(1mo) — 기간별 차트는 아래 loadRangeCharts 가 받는다. */
+  var RANGE_KEY = "chart_range";
+  var RANGE_DEFS = {
+    "1y":  { label:"1년",  word:"1년",      yrange:"1y",  interval:"1d" },
+    "5y":  { label:"5년",  word:"5년",      yrange:"5y",  interval:"1wk" },
+    "10y": { label:"10년", word:"10년",     yrange:"10y", interval:"1mo" },
+    "max": { label:"최대", word:"전체 기간", yrange:"max", interval:"1mo" }
+  };
+  var CHART_SYM = { usdkrw:"KRW=X", vix:"^VIX", kospi:"^KS11", sp500:"^GSPC", ndx:"^NDX",
+                    sox:"^SOX", us10y:"^TNX", us_short:"^IRX", oil:"CL=F", dxy:"DX-Y.NYB", hyg:"HYG" };
+  function curRange(){
+    try { var r = localStorage.getItem(RANGE_KEY); return RANGE_DEFS[r] ? r : "1y"; } catch(e){ return "1y"; }
+  }
+  function shownRange(m){
+    return (m && m.rangeShown && RANGE_DEFS[m.rangeShown]) ? m.rangeShown : (S.range || "1y");
+  }
+  function rangeWord(r){ return (RANGE_DEFS[r] || RANGE_DEFS["1y"]).word; }
+  function rangeWordOf(m){ return rangeWord(shownRange(m)); }
+  function rangeLabelOf(m){ return (RANGE_DEFS[shownRange(m)] || RANGE_DEFS["1y"]).label; }
+  function isoMinusDays(iso, n){
+    var d = new Date(String(iso) + "T00:00:00Z");
+    if(isNaN(d.getTime())) return "";
+    d.setUTCDate(d.getUTCDate() - n);
+    return d.toISOString().slice(0, 10);
+  }
+  function filterHistByRange(hist, rng){
+    if(!hist || !hist.length || rng === "max") return (hist || []).slice();
+    var days = (rng === "1y") ? 366 : (rng === "5y" ? 1830 : 3660);
+    var cut = isoMinusDays(hist[hist.length - 1][0], days);
+    if(!cut) return hist.slice();
+    return hist.filter(function(p){ return p[0] >= cut; });
+  }
+  function setRangeStatus(state, rng){
+    var el = $("#rangeStatus"); if(!el) return;
+    if(state === "loading"){ el.hidden = false; el.textContent = (RANGE_DEFS[rng] || RANGE_DEFS["1y"]).label + " 차트 불러오는 중…"; }
+    else if(state === "error"){ el.hidden = false; el.textContent = "기간 차트를 불러오지 못했어요 · 이전 기간 유지"; }
+    else { el.hidden = true; el.textContent = ""; }
+  }
+  function setRangeUi(){
+    $$(".range-btn").forEach(function(b){
+      b.setAttribute("aria-pressed", b.getAttribute("data-range") === S.range ? "true" : "false");
+    });
+  }
+  function setRange(rng){
+    if(!RANGE_DEFS[rng]) return;
+    if(S.range === rng){ setRangeUi(); return; }
+    S.range = rng;
+    try { localStorage.setItem(RANGE_KEY, rng); } catch(e){}
+    S.hover = {};
+    setRangeUi();
+    if(S.data){ renderGrid(); renderHero(); }
+    loadRangeCharts(rng, false);
+  }
+  function initRangeUi(){
+    S.range = curRange();
+    setRangeUi();
+    $$(".range-btn").forEach(function(b){
+      b.addEventListener("click", function(){ setRange(b.getAttribute("data-range")); });
+    });
+  }
+
+  /* ---------------- 화면 방향 (localStorage: screen_orientation) ----------------
+     설치한 앱(PWA)에서 screen.orientation.lock() 으로 세로/가로를 고정한다.
+     일반 브라우저 탭은 정책상 거부될 수 있어 오류 없이 넘기고, 버튼을 눌렀을 때만 짧게 안내한다. */
+  var ORI_KEY = "screen_orientation";
+  function curOri(){
+    try { var v = localStorage.getItem(ORI_KEY); return (v === "landscape" || v === "portrait") ? v : "portrait"; } catch(e){ return "portrait"; }
+  }
+  function setOriUi(){
+    var ori = curOri();
+    $$(".ori-btn").forEach(function(b){
+      b.setAttribute("aria-pressed", b.getAttribute("data-ori") === ori ? "true" : "false");
+    });
+  }
+  function orientationNotice(){
+    return "이 브라우저에서는 화면 방향 고정이 지원되지 않아요 · 설치한 앱(PWA)에서 선택할 수 있어요";
+  }
+  function applyOrientation(mode, showNotice){
+    var fail = function(){ if(showNotice) toast(orientationNotice()); };
     try {
       if(screen && screen.orientation && typeof screen.orientation.lock === "function"){
-        var p = screen.orientation.lock("portrait");
-        if(p && typeof p.catch === "function") p.catch(function(){});
+        var p = screen.orientation.lock(mode);
+        if(p && typeof p.then === "function"){
+          p.then(function(){ if(showNotice) toast(mode === "landscape" ? "가로 화면으로 고정했어요" : "세로 화면으로 고정했어요"); }, fail);
+        }
+        return;
       }
     } catch(e){}
+    fail();
+  }
+  function setOrientation(mode){
+    if(mode !== "landscape" && mode !== "portrait") return;
+    try { localStorage.setItem(ORI_KEY, mode); } catch(e){}
+    setOriUi();
+    applyOrientation(mode, true);
+  }
+  function initOrientationUi(){
+    setOriUi();
+    $$(".ori-btn").forEach(function(b){
+      b.addEventListener("click", function(){ setOrientation(b.getAttribute("data-ori")); });
+    });
+    applyOrientation(curOri(), false);   /* 저장된 방향으로 고정 시도 (실패는 조용히) */
   }
 
   function shortDay(iso){
@@ -910,11 +1034,12 @@
     return out;
   }
   function sparkSampleOf(hist){
-    if(hist.length <= 64){
+    var MAXP = 260;
+    if(hist.length <= MAXP){
       return hist.map(function(p){ return [p[0], round(Number(p[1]), 4)]; });
     }
-    var step = (hist.length - 1) / 63, out = [], seen = {};
-    for(var i=0;i<64;i++){
+    var step = (hist.length - 1) / (MAXP - 1), out = [], seen = {};
+    for(var i=0;i<MAXP;i++){
       var idx = Math.round(i * step);
       if(seen[idx]) continue;
       seen[idx] = 1;
@@ -986,6 +1111,7 @@
     m.history = sparkSampleOf(src);
     m.ok = true; m.loading = false; m.stale = false; m.fail = false;
     m._live = "live"; m._liveAt = Date.now();
+    m.rangeShown = "1y"; m.range_cap = "";
     return m;
   }
 
@@ -1020,7 +1146,20 @@
       '<button type="button" class="del-no" data-act="delno">취소</button></div>';
   }
 
-  /* Yahoo chart JSON (1y daily) -> quote shape shared with mini-app api/quote */
+  /* 야후가 월/주봉에 가끔 섞어 보내는 비정상 값(예: KRW=X 0.11)을 이웃 ±3개 중앙값과 비교해 버린다 */
+  function cleanSeries(hist){
+    if(hist.length < 7) return hist;
+    var vals = hist.map(function(p){ return p[1]; }), n = vals.length, out = [];
+    for(var i = 0; i < n; i++){
+      var nb = vals.slice(Math.max(0, i - 3), Math.min(n, i + 4)).slice().sort(function(a, b){ return a - b; });
+      var med = nb[Math.floor(nb.length / 2)];
+      if(med > 0 && (vals[i] < med * 0.25 || vals[i] > med * 4)) continue;
+      out.push(hist[i]);
+    }
+    return out.length ? out : hist;
+  }
+
+  /* Yahoo chart JSON -> quote shape shared with mini-app api/quote */
   function parseChartYahoo(symbol, j){
     var chart = j && j.chart;
     if(!chart) throw new Error("fetch_failed");
@@ -1039,6 +1178,13 @@
       series[d] = Number(c);
     }
     days.sort();
+    if(!days.length) throw new Error("not_found");
+    var cleaned = cleanSeries(days.map(function(x){ return [x, series[x]]; }));
+    days = []; series = {};
+    for(var ci = 0; ci < cleaned.length; ci++){
+      if(cleaned[ci][1] == null || !isFinite(Number(cleaned[ci][1]))) continue;
+      days.push(cleaned[ci][0]); series[cleaned[ci][0]] = cleaned[ci][1];
+    }
     if(!days.length) throw new Error("not_found");
     var price = (meta.regularMarketPrice === null || meta.regularMarketPrice === undefined)
       ? series[days[days.length - 1]] : Number(meta.regularMarketPrice);
@@ -1073,9 +1219,10 @@
     return run;
   }
 
-  function fetchChartWeb(symbol){
+  function fetchChartWeb(symbol, rng){
+    var def = RANGE_DEFS[rng] || RANGE_DEFS["1y"];
     var sym = encodeURIComponent(symbol);
-    var base = "https://query1.finance.yahoo.com/v8/finance/chart/" + sym + "?range=1y&interval=1d";
+    var base = "https://query1.finance.yahoo.com/v8/finance/chart/" + sym + "?range=" + def.yrange + "&interval=" + def.interval;
     var urls = [LIVE.proxy + base, LIVE.proxy + base.replace("query1.", "query2.")];
     var i = 0, lastErr = null;
     function next(){
@@ -1123,6 +1270,7 @@
       if(i >= defs.length){
         S.customBusy = false;
         syncCustomIntoData();
+        reapplyActiveRange(S.range);
         if(S.data) paintLive();
         return { ok: okN, fail: failN };
       }
@@ -1149,9 +1297,239 @@
     return Promise.resolve().then(step);
   }
 
+  /* ---------------- 기간별 차트 데이터 (1년/5년/10년/최대) ----------------
+     정적 스냅샷(data/market.json)은 1년·64점뿐이라, 선택한 기간의 차트는 브라우저가
+     야후 파이낸스 차트 API(r.jina.ai 경유)에서 기간·간격에 맞춰 직접 받는다.
+       · 1년 1d · 5년 1wk · 10년/최대 1mo
+       · CNN 공포·탐욕: 원천 데이터가 1년치만 제공 → 1년치 표시 + 카드에 범위 한계 표기
+       · 네이버 금융 한국 국고채 3년: 약 3년치만 제공 → 있는 만큼 표시 + 범위 한계 표기
+  --------------------------------------------------------------------- */
+  function ensureCnnHist(){
+    if(S.cnnHist && S.cnnHist.length > 10) return Promise.resolve(S.cnnHist);
+    if(S.cnnJob) return S.cnnJob;
+    S.cnnJob = liveCnn().then(function(c){
+      if(c && c.history && c.history.length) S.cnnHist = c.history;
+      S.cnnJob = null;
+      return S.cnnHist || null;
+    }, function(){ S.cnnJob = null; return null; });
+    return S.cnnJob;
+  }
+
+  function loadNaverDaily(force){
+    if(S.naverHist && S.naverHist.length > 10 && !force) return Promise.resolve(S.naverHist);
+    if(S.naverJob && !force) return S.naverJob;
+    var series = {}, nextPage = 1, active = 0, lastPage = 13;
+    S.naverJob = new Promise(function(resolve){
+      function finish(){
+        var days = Object.keys(series).sort();
+        var hist = days.map(function(d){ return [d, round(series[d], 4)]; });
+        if(hist.length) S.naverHist = hist;
+        S.naverJob = null;
+        resolve(hist);
+      }
+      function page(p){
+        var url = LIVE.proxy + LIVE.naver + "bond/KR3YT%3DRR/prices?page=" + p + "&pageSize=60";
+        getText(url, LIVE.slow).then(function(t){
+          var arr = jsonLoose(t);
+          if(!Array.isArray(arr)) return;
+          arr.forEach(function(row){
+            if(!row) return;
+            var d = String(row.localTradedAt || "").slice(0, 10);
+            var v = Number(String(row.closePrice == null ? "" : row.closePrice).replace(/,/g, ""));
+            if(d && isFinite(v)) series[d] = v;
+          });
+        }).catch(function(){}).then(function(){
+          active--;
+          launch();
+        });
+      }
+      function launch(){
+        while(active < 4 && nextPage <= lastPage){
+          active++; page(nextPage++);
+        }
+        if(active === 0 && nextPage > lastPage) finish();
+      }
+      launch();
+    });
+    return S.naverJob;
+  }
+
+  /* 야후 차트를 최대 limit개까지 병렬로 받는다: tasks [{key, symbol, rng}] */
+  function chartPool(tasks, limit){
+    return new Promise(function(resolve){
+      var out = {}, i = 0, active = 0;
+      if(!tasks.length){ resolve(out); return; }
+      function launch(){
+        while(active < limit && i < tasks.length){
+          (function(t){
+            active++;
+            fetchChartWeb(t.symbol, t.rng).then(function(q){ out[t.key] = q; }, function(){})
+              .then(function(){ active--; launch(); });
+          })(tasks[i++]);
+        }
+        if(active === 0 && i >= tasks.length) resolve(out);
+      }
+      launch();
+    });
+  }
+
+  function mddSeriesFrom(raw){
+    var out = [], peak = null;
+    for(var i = 0; i < raw.length; i++){
+      var v = Number(raw[i][1]);
+      if(!isFinite(v)) continue;
+      if(peak === null || v > peak) peak = v;
+      out.push([raw[i][0], peak ? (v - peak) / peak * 100 : 0]);
+    }
+    return out;
+  }
+
+  function applyRangeCharts(rng, res){
+    if(!S.data || !S.data.metrics || !res) return 0;
+    var applied = 0;
+    S.data.metrics.forEach(function(m){
+      var r = res[m.id];
+      if(!r || !r.raw || r.raw.length < 3) return;
+      var raw = [];
+      for(var i = 0; i < r.raw.length; i++){
+        var d = String(r.raw[i][0] || ""), v = Number(r.raw[i][1]);
+        if(d && isFinite(v)) raw.push([d, v]);
+      }
+      if(raw.length < 3) return;
+      raw.sort(function(a, b){ return a[0] < b[0] ? -1 : (a[0] > b[0] ? 1 : 0); });
+      var vals = raw.map(function(p){ return p[1]; });
+      var hi = Math.max.apply(null, vals), lo = Math.min.apply(null, vals);
+      var cur = Number(m.value); if(!isFinite(cur)) cur = vals[vals.length - 1];
+      m.hi52 = round(hi, 4); m.lo52 = round(lo, 4);
+      m.history = (m.judge === "mdd")
+        ? mddSeriesFrom(raw)
+        : raw.map(function(p){ return [p[0], round(p[1], 4)]; });
+      m.rangeShown = rng;
+      m.range_cap = r.cap || "";
+      if(m.judge === "mdd" || m.ma_stats){
+        m.mdd_pct = hi ? round((cur - hi) / hi * 100, 2) : null;
+      }
+      if(m.ma_stats){
+        var closes = (r.maCloses && r.maCloses.length) ? r.maCloses.slice()
+          : (rng === "1y" ? vals.slice(-200) : null);
+        if(closes && closes.length){
+          var sum = 0;
+          for(var k = 0; k < closes.length; k++) sum += Number(closes[k]);
+          var ma = sum / closes.length;
+          m.closes200 = closes.map(function(x){ return round(Number(x), 4); });
+          m.ma200 = round(ma, 4);
+          m.ma200_gap_pct = ma ? round((cur / ma - 1) * 100, 2) : null;
+        }
+      }
+      applied++;
+    });
+    return applied;
+  }
+
+  function reapplyActiveRange(rng){
+    var c = S.rangeCache[rng];
+    if(c && c.res) applyRangeCharts(rng, c.res);
+  }
+
+  function loadRangeCharts(rng, force){
+    if(!S.data || !S.data.metrics) return Promise.resolve(false);
+    rng = RANGE_DEFS[rng] ? rng : "1y";
+    var cache = S.rangeCache[rng];
+    if(!force && cache && (Date.now() - cache.at) < 300000){
+      if(rng === S.range){ applyRangeCharts(rng, cache.res); paintLive(); }
+      return Promise.resolve(true);
+    }
+    if(S.rangeJobs[rng]) return S.rangeJobs[rng];
+    if(rng === S.range) setRangeStatus("loading", rng);
+
+    var metrics = S.data.metrics.slice();
+    var tasks = [], maSeen = {};
+    metrics.forEach(function(m){
+      if(m.id === "fear_greed" || m.id === "kr_rate" || m.id === "yield_spread") return;
+      var sym = m.custom ? m.symbol : CHART_SYM[m.id];
+      if(!sym) return;
+      tasks.push({ key: "id:" + m.id, symbol: sym, rng: rng });
+      if(m.ma_stats && rng !== "1y" && !maSeen[m.id]){
+        maSeen[m.id] = 1;
+        tasks.push({ key: "ma:" + m.id, symbol: sym, rng: "1y" });
+      }
+    });
+
+    var job = Promise.all([
+      chartPool(tasks, 4),
+      ensureCnnHist().catch(function(){ return null; }),
+      loadNaverDaily(false).catch(function(){ return null; })
+    ]).then(function(parts){
+      var qs = parts[0] || {}, cnnH = parts[1], naverH = parts[2];
+      var res = {};
+      metrics.forEach(function(m){
+        if(m.id === "fear_greed"){
+          var h = (cnnH && cnnH.length >= 3) ? cnnH : (S.cnnHist || m.history || []);
+          res[m.id] = { raw: h, cap: (rng !== "1y") ? "CNN 1년만 제공" : "" };
+          return;
+        }
+        if(m.id === "kr_rate"){
+          if(naverH && naverH.length >= 3){
+            var filt = filterHistByRange(naverH, rng);
+            var first = filt.length ? filt[0][0] : "";
+            var last = filt.length ? filt[filt.length - 1][0] : "";
+            var cap = "";
+            if(rng !== "1y" && first){
+              var need = (rng === "5y") ? 1830 : (rng === "10y" ? 3660 : 0);
+              if(!need || first > isoMinusDays(last, need)) cap = "네이버 " + first.slice(0, 4) + "." + first.slice(5, 7) + "~";
+            }
+            res[m.id] = { raw: filt, cap: cap };
+          } else {
+            res[m.id] = { raw: (m.history || []).slice(), cap: (rng !== "1y") ? "1년 데이터만" : "" };
+          }
+          return;
+        }
+        if(m.id === "yield_spread"){
+          var a = qs["id:us10y"], b = qs["id:us_short"];
+          if(a && b && a.history && b.history && a.history.length && b.history.length){
+            var map = {};
+            a.history.forEach(function(p){ map[p[0]] = Number(p[1]); });
+            var common = [];
+            b.history.forEach(function(p){
+              var tv = map[p[0]];
+              if(tv !== undefined && isFinite(tv)) common.push([p[0], round(tv - Number(p[1]), 4)]);
+            });
+            if(common.length >= 3) res[m.id] = { raw: common, cap: "" };
+          }
+          return;
+        }
+        var q = qs["id:" + m.id];
+        if(q && q.history && q.history.length >= 3){
+          var e = { raw: q.history, cap: "" };
+          if(m.ma_stats && rng !== "1y"){
+            var mq = qs["ma:" + m.id];
+            if(mq && mq.history && mq.history.length){
+              e.maCloses = mq.history.map(function(p){ return Number(p[1]); }).slice(-200);
+            }
+          }
+          res[m.id] = e;
+        }
+      });
+      S.rangeCache[rng] = { at: Date.now(), res: res };
+      delete S.rangeJobs[rng];
+      if(rng === S.range){
+        var n = applyRangeCharts(rng, res);
+        if(n > 0){ S.hover = {}; paintLive(); setRangeStatus("done", rng); }
+        else setRangeStatus("error", rng);
+      }
+      return true;
+    }).catch(function(){
+      delete S.rangeJobs[rng];
+      if(rng === S.range) setRangeStatus("error", rng);
+      return false;
+    });
+    S.rangeJobs[rng] = job;
+    return job;
+  }
+
   /* ---------------- add modal ---------------- */
   var PREVIEW_NOTE = {
-    mdd: "52주 고점 대비 하락률 %로 판정해요 · 예: 주의 -10, 공포 -20 (양수 10을 넣어도 -10%로 처리)",
+    mdd: "선택 기간 고점 대비 하락률 %로 판정해요 · 예: 주의 -10, 공포 -20 (양수 10을 넣어도 -10%로 처리)",
     below: "가격이 주의 기준 이하로 내려오면 주의, 공포 기준 이하면 공포 (저가 매수 타점)",
     above: "가격이 주의 기준 이상으로 올라가면 주의, 공포 기준 이상이면 공포 (과열·금리·환율)"
   };
@@ -1319,7 +1697,7 @@
         defaults: { warn: warn, fear: fear },
         step: stepFor(mode, dec, price),
         hint: (mode === "mdd")
-          ? "단위: % (52주 고점 대비 하락폭) · -10 이하 주의, -20 이하 공포 (10처럼 양수로 넣어도 하락폭으로 처리)"
+          ? "단위: % (선택 기간 고점 대비 하락폭) · -10 이하 주의, -20 이하 공포 (10처럼 양수로 넣어도 하락폭으로 처리)"
           : ((mode === "below")
               ? "가격이 주의 기준 이하로 내려오면 주의, 공포 기준 이하면 공포 · 저가 매수 타점"
               : "가격이 주의 기준 이상으로 올라가면 주의, 공포 기준 이상이면 공포 · 과열·금리·환율"),
@@ -1333,6 +1711,8 @@
       if(!saveCustomDefs(current)) throw new Error("save_failed");
       S.customMetrics[def.id] = quoteToMetric(def, q);
       syncCustomIntoData();
+      delete S.rangeCache[S.range];
+      loadRangeCharts(S.range, false);
       renderGrid();
       renderHero();
       closeAddModal();
@@ -1402,14 +1782,17 @@
     return "calm";
   }
 
-  /* ---------------- sparkline ---------------- */
+  /* ---------------- sparkline (그래프 클릭·터치 시 날짜·수치 표시) ---------------- */
   function sparkline(m, th){
-    var raw = m.history || [], pts = [];
+    var raw = m.history || [], pts = [], days = [];
     for(var i=0;i<raw.length;i++){
       var v = Number(raw[i][1]);
-      if(isFinite(v)) pts.push(v);
+      if(isFinite(v)){ pts.push(v); days.push(raw[i][0] ? String(raw[i][0]) : ""); }
     }
-    if(pts.length < 3) return '<div class="no-spark">' + (m.loading ? "시세를 불러오는 중…" : "차트 데이터를 받지 못했어요") + '</div>';
+    if(pts.length < 3){
+      delete S.chartGeo[m.id];
+      return '<div class="no-spark">' + (m.loading ? "시세를 불러오는 중…" : "차트 데이터를 받지 못했어요") + '</div>';
+    }
 
     var W = 300, H = 66, PX = 2, PY = 7;
     var showBands = (m.judge === "value" || m.judge === "mdd");
@@ -1454,14 +1837,86 @@
     var stroke = st === "na" ? "var(--muted)" : "var(--" + st + ")";
     var lastX = X(pts.length - 1), lastY = Y(pts[pts.length - 1]);
 
-    return '<svg class="spark" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" aria-hidden="true">' +
+    var ypct = [];
+    for(var q2 = 0; q2 < pts.length; q2++) ypct.push(Y(pts[q2]) / H * 100);
+    S.chartGeo[m.id] = { days: days, vals: pts, n: pts.length, ypct: ypct };
+
+    return '<div class="plot" data-plot="' + esc(m.id) + '">' +
+      '<svg class="spark" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" aria-hidden="true">' +
       g +
       '<path d="'+area+'" fill="'+stroke+'" opacity="0.10" stroke="none"/>' +
       '<path d="'+d+'" fill="none" stroke="'+stroke+'" stroke-width="1.6" stroke-linejoin="round" ' +
         'stroke-linecap="round" vector-effect="non-scaling-stroke"/>' +
       '<circle cx="'+lastX.toFixed(2)+'" cy="'+lastY.toFixed(2)+'" r="2.6" fill="'+stroke+'" ' +
         'stroke="var(--surface)" stroke-width="1.2" vector-effect="non-scaling-stroke"/>' +
-      '</svg>';
+      '</svg>' +
+      '<i class="chart-vline" hidden></i><i class="chart-dot" hidden></i><div class="chart-tip" hidden></div>' +
+      '</div>';
+  }
+
+  function chartValHtml(m, v){
+    if(!m) return fmt(v, 2);
+    if(m.judge === "mdd") return fmt(v, 2) + "%";
+    var d = dispOf(m, v);
+    var unit = d.unit || "";
+    var txt = d.num + (unit ? (/^%/.test(unit) || unit === "원" ? unit : " " + unit) : "");
+    if(d.alt) txt += '<span class="tk">(' + esc(d.alt) + ')</span>';
+    return txt;
+  }
+  function showChartHover(card, id, idx){
+    var g = S.chartGeo[id];
+    if(!g || idx < 0 || idx >= g.n) return;
+    var plot = $(".plot", card); if(!plot) return;
+    var vl = $(".chart-vline", plot), dot = $(".chart-dot", plot), tip = $(".chart-tip", plot);
+    if(!vl || !dot || !tip) return;
+    S.hover[id] = idx;
+    var frac = g.n > 1 ? (idx / (g.n - 1)) : 0;
+    vl.hidden = false; dot.hidden = false; tip.hidden = false;
+    vl.style.left = (frac * 100).toFixed(3) + "%";
+    dot.style.left = (frac * 100).toFixed(3) + "%";
+    dot.style.top = g.ypct[idx].toFixed(2) + "%";
+    tip.className = "chart-tip " + (frac > 0.58 ? "right" : "left");
+    tip.innerHTML = '<b>' + esc(g.days[idx] || "") + '</b> <span class="tv">' + chartValHtml(metricById(id), g.vals[idx]) + '</span>';
+  }
+  function hideChartHover(card, id){
+    delete S.hover[id];
+    var plot = $(".plot", card); if(!plot) return;
+    $$(".chart-vline,.chart-dot,.chart-tip", plot).forEach(function(el){ el.hidden = true; });
+  }
+  function initChartTouch(){
+    var grid = $("#grid");
+    if(!grid) return;
+    var dragId = null;
+    function update(ev, plot, card){
+      var id = card.getAttribute("data-id");
+      var g = S.chartGeo[id]; if(!g || !g.n) return;
+      var svg = plot.querySelector("svg.spark"); if(!svg) return;
+      var r = svg.getBoundingClientRect(); if(!(r.width > 0)) return;
+      var frac = (ev.clientX - r.left) / r.width;
+      frac = Math.max(0, Math.min(1, frac));
+      showChartHover(card, id, Math.round(frac * (g.n - 1)));
+    }
+    grid.addEventListener("pointerdown", function(ev){
+      if(!ev.target || !ev.target.closest) return;
+      var plot = ev.target.closest(".plot"); if(!plot) return;
+      var card = plot.closest(".card"); if(!card) return;
+      dragId = card.getAttribute("data-id");
+      try { plot.setPointerCapture(ev.pointerId); } catch(e){}
+      update(ev, plot, card);
+    });
+    grid.addEventListener("pointermove", function(ev){
+      if(!ev.target || !ev.target.closest) return;
+      var plot = ev.target.closest(".plot"); if(!plot) return;
+      var card = plot.closest(".card"); if(!card) return;
+      if(ev.pointerType === "mouse" || dragId === card.getAttribute("data-id")) update(ev, plot, card);
+    });
+    var endDrag = function(){ dragId = null; };
+    grid.addEventListener("pointerup", endDrag);
+    grid.addEventListener("pointercancel", endDrag);
+  }
+  function screenFtHtml(m){
+    var txt = rangeLabelOf(m) + (m.range_cap ? " · " + m.range_cap : "");
+    return '<div class="screen-ft"><span' + (m.range_cap ? ' class="cap"' : '') + '>' + esc(txt) + '</span><span>지금</span></div>';
   }
 
   /* ---------------- cards ---------------- */
@@ -1510,7 +1965,7 @@
     var pos = Math.max(0, Math.min(100, ((v - lo) / (hi - lo)) * 100));
     return '<div class="range">' +
       '<div class="range-track"><i style="left:'+pos.toFixed(1)+'%"></i></div>' +
-      '<div class="range-lbl"><span>52주 저 ' + amtHtml(m, lo) + '</span>' +
+      '<div class="range-lbl"><span>' + rangeWordOf(m) + ' 저 ' + amtHtml(m, lo) + '</span>' +
       '<span>고 ' + amtHtml(m, hi) + '</span></div></div>';
   }
 
@@ -1520,7 +1975,7 @@
     var gap = (m.ma200_gap_pct === null || m.ma200_gap_pct === undefined) ? null : Number(m.ma200_gap_pct);
     var out = "";
     if(mdd !== null && isFinite(mdd)){
-      out += '<span>52주 고점 대비 <b class="' + (mdd <= -10 ? "neg" : "") + '">' + fmt(mdd, 1) + '%</b></span>';
+      out += '<span>' + rangeWordOf(m) + ' 고점 대비 <b class="' + (mdd <= -10 ? "neg" : "") + '">' + fmt(mdd, 1) + '%</b></span>';
     }
     if(gap !== null && isFinite(gap)){
       out += '<span>200일선 대비 <b>' + (gap > 0 ? "+" : "") + fmt(gap, 1) + '%</b></span>';
@@ -1545,7 +2000,7 @@
     var vWarn = conv ? Math.round(Number(th.warn) * krwRate()) : th.warn;
     var vFear = conv ? Math.round(Number(th.fear) * krwRate()) : th.fear;
     var note = (m.judge === "mdd")
-      ? '<div class="thr-note">단위: % (52주 고점 대비 하락폭) · 양수 10을 넣어도 -10%로 처리</div>'
+      ? '<div class="thr-note">단위: % (' + rangeWordOf(m) + ' 고점 대비 하락폭) · 양수 10을 넣어도 -10%로 처리</div>'
       : (conv ? '<div class="thr-note">원화로 넣어도 달러 값으로 저장해요 (1$ = ' + fmt(krwRate(), 2) + '원 기준)</div>' : "");
     return '<div class="thr" ' + (S.open[m.id] ? "" : "hidden") + '>' +
       note +
@@ -1558,7 +2013,7 @@
           '<span class="thr-u">'+usfx+'</span></label>' +
       '</div>' +
       '<div class="thr-foot">' +
-        '<span class="thr-hint">' + esc(m.hint || "") + '</span>' +
+        '<span class="thr-hint">' + esc(String(m.hint || "").replace("52주 고점 대비", rangeWordOf(m) + " 고점 대비")) + '</span>' +
         '<button type="button" class="thr-reset" data-act="reset">기본값</button>' +
       '</div>' +
     '</div>';
@@ -1600,8 +2055,7 @@
         changeHtml(m) +
       '</div>' +
       statsHtml(m) +
-      '<div class="screen">' + sparkline(m, th) +
-        '<div class="screen-ft"><span>1년</span><span>지금</span></div>' +
+      '<div class="screen">' + sparkline(m, th) + screenFtHtml(m) +
       '</div>' +
       rangeHtml(m) +
       thrHtml(m, th) +
@@ -1622,6 +2076,12 @@
       return;
     }
     grid.innerHTML = orderedMetrics().map(cardHtml).join("");
+    $$(".card", grid).forEach(function(card){
+      var id = card.getAttribute("data-id");
+      if(S.hover[id] !== undefined && S.chartGeo[id] && S.chartGeo[id].n){
+        showChartHover(card, id, Math.min(S.hover[id], S.chartGeo[id].n - 1));
+      }
+    });
     $$(".thr-btn", grid).forEach(function(btn){
       btn.addEventListener("click", function(){
         var card = btn.closest(".card"), id = card.getAttribute("data-id");
@@ -1737,7 +2197,12 @@
     var stEl = $(".state-txt", card);
     if(stEl) stEl.innerHTML = stateTxt + extra;
     var screen = $(".screen", card);
-    if(screen) screen.innerHTML = sparkline(m, th) + '<div class="screen-ft"><span>1년</span><span>지금</span></div>';
+    if(screen){
+      screen.innerHTML = sparkline(m, th) + screenFtHtml(m);
+      if(S.hover[m.id] !== undefined && S.chartGeo[m.id] && S.chartGeo[m.id].n){
+        showChartHover(card, m.id, Math.min(S.hover[m.id], S.chartGeo[m.id].n - 1));
+      }
+    }
     renderHero();
   }
 
@@ -1951,9 +2416,13 @@
         if(!j || !j.metrics) throw new Error("bad payload");
         S.data = j;
         S.lastFetch = Date.now();
+        (S.data.metrics || []).forEach(function(m){ if(!m.rangeShown) m.rangeShown = "1y"; });
         syncCustomIntoData();
         if(S.liveSnap){ applyLive(S.liveSnap); S.liveSnap = null; }
+        var rc = S.rangeCache[S.range];
+        if(rc && rc.res) applyRangeCharts(S.range, rc.res);
         paintLive();
+        if(rc && (Date.now() - rc.at) > 300000) loadRangeCharts(S.range, false);
         return true;
       })
       .catch(function(){
@@ -2099,6 +2568,20 @@
       var fg = d && d.fear_and_greed;
       if(!fg || !isFinite(Number(fg.score))) throw new Error("fear&greed 없음");
       var stamp = String(fg.timestamp || "");
+      var hist = [];
+      ((d.fear_and_greed_historical || {}).data || []).forEach(function(pt){
+        try {
+          var day = new Date(Number(pt.x)).toISOString().slice(0, 10);
+          var y = Number(pt.y);
+          if(day && isFinite(y)) hist.push([day, y]);
+        } catch(e){}
+      });
+      hist.sort(function(a, b){ return a[0] < b[0] ? -1 : (a[0] > b[0] ? 1 : 0); });
+      var curDayStr = stamp.length >= 10 ? stamp.slice(0, 10) : null;
+      if(curDayStr){
+        if(hist.length && hist[hist.length - 1][0] === curDayStr) hist[hist.length - 1][1] = Number(fg.score);
+        else hist.push([curDayStr, Number(fg.score)]);
+      }
       var comps = CNN_COMPS.map(function(c){
         var item = d[c[0]] || {};
         var s = item.score;
@@ -2119,6 +2602,7 @@
         rating_ko: RATING_KO[fg.rating] || fg.rating || "",
         week: (fg.previous_1_week === null || fg.previous_1_week === undefined) ? null : Number(fg.previous_1_week),
         month: (fg.previous_1_month === null || fg.previous_1_month === undefined) ? null : Number(fg.previous_1_month),
+        history: hist,
         comps: comps
       };
     });
@@ -2211,7 +2695,11 @@
     if(String(last[0]) === String(day)){ last[1] = round(v, 4); }
     else if(String(last[0]) < String(day)){
       h.push([day, round(v, 4)]);
-      if(h.length > 70) h.shift();
+      var cap = 70;
+      if(m.rangeShown === "1y") cap = 270;
+      else if(m.rangeShown === "5y") cap = 280;
+      else if(m.rangeShown === "10y" || m.rangeShown === "max") cap = 700;
+      if(h.length > cap) h.shift();
     }
   }
 
@@ -2353,7 +2841,7 @@
           patches.yield_spread = spreadOf(y.tnx, y.irx);
         }
       }
-      if(c) patches.fear_greed = c;
+      if(c){ patches.fear_greed = c; if(c.history && c.history.length > 10) S.cnnHist = c.history; }
       if(nv){
         if(nv.kr_rate) patches.kr_rate = nv.kr_rate;
         if(nv.us_policy && patches.us_short){
@@ -2470,17 +2958,20 @@
   }
 
   function boot(){
+    initRangeUi();
+    initOrientationUi();
+    initChartTouch();
     initOrderBar();
     initAddUi();
     initChecklist();
     initCurrency();
-    lockPortrait();       /* 설치한 앱에서 세로 고정 시도 */
-    fetchData();          /* 저장본으로 0.1초 안에 먼저 그림 */
+    fetchData().then(function(ok){ if(ok) loadRangeCharts(S.range, false); });   /* 저장본 먼저 → 선택 기간 차트 */
     refreshLive(false);   /* 곧바로 브라우저 실시간 갱신 시작 */
   }
 
   $("#btnRefresh").addEventListener("click", function(){
     refreshLive(true);
+    loadRangeCharts(S.range, true);
     if(!S.data) fetchData();
   });
 
