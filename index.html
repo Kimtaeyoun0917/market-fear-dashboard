@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231a1e24'/%3E%3Ccircle cx='16' cy='8' r='4' fill='%23ff4a3a'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%23ffb020'/%3E%3Ccircle cx='16' cy='24' r='4' fill='%2314d488'/%3E%3C/svg%3E">
+<title>시장 공포 신호등 대시보드</title>
+<style>
+  :root{
+    --bg:#f1eee6; --surface:#fbfaf6; --surface-2:#f4f1e9; --screen:#eeeade;
+    --ink:#15181d; --ink-2:#3e4650; --muted:#7c8290; --line:#ddd7c8; --line-2:#c9c2ae;
+    --calm:#0d8a5f; --warn:#b8790a; --fear:#c3352a;
+    --calm-2:#0b6f4d; --warn-2:#8f5d05; --fear-2:#9d281f;
+    --calm-bg:rgba(13,138,95,.10); --warn-bg:rgba(184,121,10,.11); --fear-bg:rgba(195,53,42,.11);
+    --calm-line:rgba(13,138,95,.28); --warn-line:rgba(184,121,10,.32); --fear-line:rgba(195,53,42,.32);
+    --housing:#1a1e24; --housing-line:#0c0f13; --lamp-off:#2b313a;
+    --glow:rgba(255,205,120,.22);
+    --shadow:0 1px 0 rgba(255,255,255,.75) inset, 0 8px 22px rgba(42,34,12,.07);
+    --sans:'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, 'Malgun Gothic', sans-serif;
+    --mono:'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0a0c0f; --surface:#12161b; --surface-2:#171c22; --screen:#0d1116;
+      --ink:#eef1f5; --ink-2:#c3cad4; --muted:#88919e; --line:#232a33; --line-2:#333c47;
+      --calm:#31d492; --warn:#f0b429; --fear:#ff6152;
+      --calm-2:#7ff0c0; --warn-2:#ffd27a; --fear-2:#ffb0a8;
+      --calm-bg:rgba(49,212,146,.12); --warn-bg:rgba(240,180,41,.13); --fear-bg:rgba(255,97,82,.13);
+      --calm-line:rgba(49,212,146,.34); --warn-line:rgba(240,180,41,.36); --fear-line:rgba(255,97,82,.36);
+      --housing:#05070a; --housing-line:#1d242c; --lamp-off:#1b2129;
+      --glow:rgba(70,120,255,.10);
+      --shadow:0 1px 0 rgba(255,255,255,.04) inset, 0 10px 26px rgba(0,0,0,.45);
+    }
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg); color:var(--ink); font-family:var(--sans);
+    -webkit-font-smoothing:antialiased; -webkit-text-size-adjust:100%;
+    background-image:radial-gradient(1100px 520px at 50% -240px, var(--glow), transparent 72%);
+    background-repeat:no-repeat;
+  }
+  .wrap{max-width:1180px;margin:0 auto;padding:14px 13px calc(30px + env(safe-area-inset-bottom));}
+
+  /* ---------- header ---------- */
+  .hd-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+  .kicker{
+    margin:0 0 3px;font-family:var(--mono);font-size:9.5px;letter-spacing:.24em;
+    color:var(--muted);text-transform:uppercase;
+  }
+  h1{margin:0;font-size:21px;line-height:1.2;letter-spacing:-.02em;font-weight:800}
+  .refresh{
+    flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;
+    margin-top:2px;padding:8px 12px;border-radius:999px;cursor:pointer;
+    border:1px solid var(--line-2);background:var(--surface);color:var(--ink-2);
+    font-family:var(--sans);font-size:12.5px;font-weight:600;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .refresh:active{transform:translateY(1px)}
+  .refresh .ico{font-size:14px;line-height:1}
+  .refresh[disabled]{opacity:.55}
+  .refresh.spin .ico{display:inline-block;animation:spin .9s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  .hero{
+    display:flex;align-items:center;gap:14px;margin-top:12px;
+    padding:13px 14px;border-radius:16px;border:1px solid var(--line);
+    background:linear-gradient(180deg, var(--surface-2), var(--surface));
+    box-shadow:var(--shadow);
+  }
+  .housing{
+    flex:0 0 auto;display:flex;gap:9px;padding:9px 10px;border-radius:14px;
+    background:var(--housing);border:1px solid var(--housing-line);
+    box-shadow:inset 0 2px 7px rgba(0,0,0,.65), 0 1px 0 rgba(255,255,255,.55);
+  }
+  .lamp{
+    width:26px;height:26px;border-radius:50%;background:var(--lamp-off);
+    box-shadow:inset 0 2px 4px rgba(0,0,0,.7), inset 0 -1px 0 rgba(255,255,255,.07);
+    transition:background .25s, box-shadow .25s;
+  }
+  .lamp[data-s="fear"].on{background:radial-gradient(circle at 34% 28%, #fff8, #ff4a3a 58%);box-shadow:0 0 16px 3px rgba(255,74,58,.6), inset 0 1px 2px rgba(255,255,255,.55)}
+  .lamp[data-s="warn"].on{background:radial-gradient(circle at 34% 28%, #fff8, #ffb020 58%);box-shadow:0 0 16px 3px rgba(255,176,32,.55), inset 0 1px 2px rgba(255,255,255,.55)}
+  .lamp[data-s="calm"].on{background:radial-gradient(circle at 34% 28%, #fff8, #14d488 58%);box-shadow:0 0 16px 3px rgba(20,212,136,.5), inset 0 1px 2px rgba(255,255,255,.5)}
+  .hero-body{min-width:0;flex:1 1 auto}
+  .hero-line{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap}
+  .hero-line strong{font-size:23px;letter-spacing:-.02em;font-weight:800}
+  .st-calm{color:var(--calm)} .st-warn{color:var(--warn)} .st-fear{color:var(--fear)} .st-na{color:var(--muted)}
+  .hero-counts{font-family:var(--mono);font-size:11.5px;color:var(--muted);letter-spacing:.01em}
+  .hero-list{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:5px}
+  .hit{
+    display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:7px;
+    font-size:11.5px;font-weight:600;border:1px solid transparent;background:var(--surface-2);
+  }
+  .hit b{font-family:var(--mono);font-weight:600}
+  .hit.st-fear{color:var(--fear);border-color:var(--fear-line);background:var(--fear-bg)}
+  .hit.st-warn{color:var(--warn);border-color:var(--warn-line);background:var(--warn-bg)}
+  .hit.st-calm{color:var(--calm);border-color:var(--calm-line)}
+  .hit-tag{font-size:10.5px;opacity:.85}
+  .hd-foot{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:9px 2px 0;font-size:11.5px;color:var(--muted);font-family:var(--mono)}
+
+  /* ---------- cards ---------- */
+  .grid{display:grid;grid-template-columns:1fr;gap:10px;margin-top:14px}
+  .grid > *{min-width:0}
+  @media (min-width:700px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media (min-width:1040px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+  .card{
+    position:relative;display:flex;flex-direction:column;gap:9px;
+    padding:12px 13px 11px;border-radius:14px;border:1px solid var(--line);
+    background:var(--surface);box-shadow:var(--shadow);overflow:hidden;
+  }
+  .card::before{content:"";position:absolute;inset:0 0 auto 0;height:2px;background:var(--line-2)}
+  .card[data-st="calm"]::before{background:var(--calm)}
+  .card[data-st="warn"]::before{background:var(--warn)}
+  .card[data-st="fear"]::before{background:var(--fear)}
+  .card-hd{display:flex;align-items:center;gap:7px}
+  .lamp-sm{
+    flex:0 0 auto;width:9px;height:9px;border-radius:50%;background:var(--line-2);
+    box-shadow:0 0 0 3px var(--line);
+  }
+  .lamp-sm[data-s="calm"]{background:var(--calm);box-shadow:0 0 0 3px var(--calm-bg)}
+  .lamp-sm[data-s="warn"]{background:var(--warn);box-shadow:0 0 0 3px var(--warn-bg)}
+  .lamp-sm[data-s="fear"]{background:var(--fear);box-shadow:0 0 0 3px var(--fear-bg)}
+  .card-title{min-width:0;flex:1 1 auto}
+  .card-title h3{margin:0;font-size:13.5px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .card-sub{display:block;font-family:var(--mono);font-size:9.5px;letter-spacing:.06em;color:var(--muted);text-transform:uppercase;margin-top:1px}
+  .thr-btn{
+    flex:0 0 auto;padding:4px 8px;border-radius:7px;cursor:pointer;
+    border:1px solid var(--line);background:transparent;color:var(--muted);
+    font-family:var(--sans);font-size:10.5px;font-weight:600;-webkit-tap-highlight-color:transparent;
+  }
+  .thr-btn[aria-expanded="true"]{color:var(--ink);border-color:var(--line-2);background:var(--surface-2)}
+
+  .readout{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  .val{display:flex;align-items:baseline;gap:4px;min-width:0}
+  .val .num{
+    font-family:var(--mono);font-size:27px;line-height:1;font-weight:600;letter-spacing:-.03em;
+    font-variant-numeric:tabular-nums;
+  }
+  .val .unit{font-size:11.5px;color:var(--muted);font-weight:600}
+  .chg{
+    font-family:var(--mono);font-size:11.5px;font-weight:600;white-space:nowrap;
+    display:inline-flex;align-items:center;gap:4px;padding:2px 0;
+  }
+  .chg[data-dir="bad"]{color:var(--fear)}
+  .chg[data-dir="good"]{color:var(--calm)}
+  .chg[data-dir="flat"],.chg[data-dir="na"]{color:var(--muted)}
+  .chg .ref{font-size:10px;font-weight:500;color:var(--muted);letter-spacing:0}
+
+  .screen{
+    position:relative;border-radius:9px;background:var(--screen);
+    border:1px solid var(--line);padding:6px 6px 3px;overflow:hidden;
+  }
+  .screen .spark{display:block;width:100%;height:66px}
+  .screen .no-spark{height:66px;display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--muted)}
+  .screen-ft{display:flex;justify-content:space-between;font-family:var(--mono);font-size:9px;color:var(--muted);padding:0 2px 1px}
+
+  .range{display:flex;flex-direction:column;gap:3px}
+  .range-track{position:relative;height:4px;border-radius:3px;background:var(--line);background:linear-gradient(90deg, color-mix(in srgb,var(--calm) 55%, var(--line)), color-mix(in srgb,var(--warn) 55%, var(--line)), color-mix(in srgb,var(--fear) 55%, var(--line)))}
+  .range-track i{position:absolute;top:-3px;width:2px;height:10px;border-radius:2px;background:var(--ink);box-shadow:0 0 0 1.5px var(--surface)}
+  .range-lbl{display:flex;justify-content:space-between;font-family:var(--mono);font-size:9.5px;color:var(--muted)}
+  .card-ft{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:auto}
+  .state-txt{font-size:11px;font-weight:700}
+  .state-txt .k{font-family:var(--mono);font-weight:600}
+  .src{font-family:var(--mono);font-size:9.5px;color:var(--muted);letter-spacing:.02em}
+  .stale-tag{font-size:9.5px;font-weight:700;color:var(--muted);border:1px solid var(--line-2);border-radius:5px;padding:1px 4px}
+
+  .thr{margin-top:2px;padding:9px 10px;border-radius:9px;background:var(--surface-2);border:1px solid var(--line)}
+  .thr[hidden]{display:none}
+  .thr-row{display:flex;gap:10px}
+  .thr-row label{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:5px}
+  .thr-k{font-size:10.5px;font-weight:700;white-space:nowrap}
+  .thr-k.w{color:var(--warn)} .thr-k.f{color:var(--fear)}
+  .thr input{
+    width:100%;min-width:0;padding:5px 6px;border-radius:6px;border:1px solid var(--line-2);
+    background:var(--surface);color:var(--ink);font-family:var(--mono);font-size:13px;
+    text-align:right;font-variant-numeric:tabular-nums;
+  }
+  .thr input:focus{outline:2px solid var(--line-2);outline-offset:0}
+  .thr-u{font-size:10px;color:var(--muted);white-space:nowrap}
+  .thr-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:7px}
+  .thr-hint{font-size:10px;color:var(--muted);line-height:1.35}
+  .thr-reset{border:0;background:transparent;color:var(--muted);font-family:var(--sans);font-size:10px;font-weight:600;cursor:pointer;text-decoration:underline;padding:2px 0}
+
+  /* ---------- lower panels ---------- */
+  .lower{margin-top:12px;display:grid;grid-template-columns:1fr;gap:12px}
+  @media (min-width:1040px){.lower{grid-template-columns:minmax(0,0.92fr) minmax(0,1.08fr)}}
+  .lower > *{min-width:0}
+  .panel{
+    border-radius:14px;border:1px solid var(--line);background:var(--surface);
+    box-shadow:var(--shadow);padding:13px 14px 12px;
+  }
+  .panel-hd{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:10px}
+  .panel-hd h2{margin:0;font-size:13.5px;font-weight:800;letter-spacing:-.01em}
+  .panel-sub{font-family:var(--mono);font-size:9.5px;color:var(--muted);letter-spacing:.04em}
+
+  .comp-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:7px}
+  .comp{display:grid;grid-template-columns:minmax(0,1fr) 62px 30px;align-items:center;gap:8px}
+  .comp-n{display:flex;flex-direction:column;min-width:0}
+  .comp-n span:first-child{font-size:11.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .comp-n span:last-child{font-size:9.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .comp-bar{height:4px;border-radius:3px;background:var(--surface-2);overflow:hidden}
+  .comp-bar i{display:block;height:100%;border-radius:3px;background:var(--line-2)}
+  .comp-bar i.c-calm{background:var(--calm)} .comp-bar i.c-warn{background:var(--warn)} .comp-bar i.c-fear{background:var(--fear)} .comp-bar i.c-mid{background:var(--line-2)}
+  .comp-s{font-family:var(--mono);font-size:11px;text-align:right;color:var(--ink-2);font-variant-numeric:tabular-nums}
+
+  .note-form{display:flex;flex-direction:column;gap:6px}
+  .note-form textarea{
+    width:100%;resize:vertical;min-height:52px;padding:9px 10px;border-radius:9px;
+    border:1px solid var(--line-2);background:var(--surface-2);color:var(--ink);
+    font-family:var(--sans);font-size:13px;line-height:1.45;
+  }
+  .note-form textarea:focus{outline:2px solid var(--line-2);outline-offset:-1px}
+  .note-form-foot{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .note-hint{font-family:var(--mono);font-size:9.5px;color:var(--muted)}
+  .note-form button{
+    padding:7px 14px;border-radius:8px;border:1px solid var(--housing-line);cursor:pointer;
+    background:var(--ink);color:var(--bg);font-family:var(--sans);font-size:12px;font-weight:700;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .note-form button:active{transform:translateY(1px)}
+
+  .note-list{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:9px}
+  .note{position:relative;padding:9px 10px 8px 12px;border-radius:9px;background:var(--surface-2);border:1px solid var(--line)}
+  .note::before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:2.5px;border-radius:2px;background:var(--line-2)}
+  .note[data-st="calm"]::before{background:var(--calm)} .note[data-st="warn"]::before{background:var(--warn)} .note[data-st="fear"]::before{background:var(--fear)}
+  .note-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .note-t{font-family:var(--mono);font-size:9.5px;color:var(--muted);letter-spacing:.02em}
+  .note-del{border:0;background:transparent;color:var(--muted);font-size:13px;line-height:1;cursor:pointer;padding:2px 4px;border-radius:4px}
+  .note-del[data-arm="1"]{color:var(--fear);font-size:10px;font-weight:700}
+  .note-x{margin:3px 0 6px;font-size:13px;line-height:1.45;white-space:pre-wrap;word-break:break-word}
+  .note-chips{display:flex;flex-wrap:wrap;gap:4px;font-family:var(--mono);font-size:9.5px;color:var(--muted)}
+  .note-chips span{padding:1px 5px;border-radius:4px;background:var(--surface);border:1px solid var(--line)}
+  .empty{margin:11px 0 0;font-size:11.5px;color:var(--muted);line-height:1.5}
+
+  .ask-box{
+    margin-top:12px;padding:13px 14px;border-radius:14px;border:1px dashed var(--line-2);
+    background:var(--surface);display:flex;flex-direction:column;gap:7px;
+  }
+  .ask-box p{margin:0;font-size:12px;color:var(--ink-2)}
+  .ask{
+    align-self:flex-start;display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:9px;
+    background:var(--surface-2);border:1px solid var(--line-2);color:var(--ink);
+    font-size:12px;font-weight:700;text-decoration:none;
+  }
+  footer{margin:16px 2px 0;font-size:10.5px;line-height:1.6;color:var(--muted)}
+  footer p{margin:0}
+
+  .toast{
+    position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translate(-50%,16px);
+    padding:9px 14px;border-radius:999px;background:var(--ink);color:var(--bg);
+    font-size:11.5px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s, transform .2s;
+    max-width:88vw;text-align:center;z-index:20;
+  }
+  .toast.show{opacity:.96;transform:translate(-50%,0)}
+  .err{padding:18px 14px;border-radius:14px;border:1px solid var(--line);background:var(--surface);font-size:12.5px;color:var(--ink-2);line-height:1.6}
+  .err button{margin-top:9px;padding:7px 12px;border-radius:8px;border:1px solid var(--line-2);background:var(--surface-2);color:var(--ink);font-family:var(--sans);font-size:12px;font-weight:700}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="hd-top">
+      <div>
+        <p class="kicker">Market Signal Panel</p>
+        <h1>시장 공포 신호등</h1>
+      </div>
+      <button class="refresh" id="btnRefresh" type="button"><span class="ico">&#8635;</span><span id="refreshLabel">새로고침</span></button>
+    </div>
+
+    <section class="hero" id="hero" data-st="calm" aria-live="polite">
+      <div class="housing" aria-hidden="true">
+        <span class="lamp" data-s="fear"></span>
+        <span class="lamp" data-s="warn"></span>
+        <span class="lamp" data-s="calm"></span>
+      </div>
+      <div class="hero-body">
+        <div class="hero-line">
+          <strong id="heroStatus" class="st-na">불러오는 중</strong>
+          <span class="hero-counts" id="heroCounts"></span>
+        </div>
+        <ul class="hero-list" id="heroList"></ul>
+      </div>
+    </section>
+
+    <div class="hd-foot">
+      <span id="asOf">기준 —</span>
+      <span aria-hidden="true">·</span>
+      <span id="fetchedAt">갱신 —</span>
+      <span aria-hidden="true">·</span>
+      <span>기준선은 아래 카드에서 직접 정해요</span>
+    </div>
+  </header>
+
+  <main>
+    <div class="grid" id="grid"></div>
+
+    <div class="lower">
+      <section class="panel">
+        <div class="panel-hd">
+          <h2>공포·탐욕 세부 구성</h2>
+          <span class="panel-sub">CNN 7개 지표</span>
+        </div>
+        <ul class="comp-list" id="compList"></ul>
+      </section>
+
+      <section class="panel">
+        <div class="panel-hd">
+          <h2>판단 메모</h2>
+          <span class="panel-sub">이때 내가 산 가격 · 근거</span>
+        </div>
+        <form class="note-form" id="noteForm">
+          <textarea id="noteText" rows="2" placeholder="예: 환율 1,430원에서 분할매수 1차 / VIX 30 돌파 확인하고 관망"></textarea>
+          <div class="note-form-foot">
+            <span class="note-hint">기록하면 지금 수치가 함께 저장돼요</span>
+            <button type="submit">기록</button>
+          </div>
+        </form>
+        <ol class="note-list" id="noteList"></ol>
+        <p class="empty" id="noteEmpty">아직 기록이 없습니다. 기준선에 닿은 날 남겨 두면 나중에 판단 근거가 돼요.</p>
+      </section>
+    </div>
+
+    <section class="ask-box">
+      <p>기준선은 이 브라우저에만 저장되고, 판단 메모도 이 기기에서만 남습니다. 데이터는 몇 시간마다 자동으로 새로 받아 옵니다.</p>
+      <p>화면의 수치는 조회 시점 기준이며 투자 권유가 아닙니다.</p>
+    </section>
+
+    <footer>
+      <p>출처: 야후 파이낸스(환율·VIX·코스피·미 국채), CNN Fear &amp; Greed. 값은 조회 시점 기준이며 투자 권유가 아닙니다.</p>
+    </footer>
+  </main>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(function(){
+  "use strict";
+
+  var ST = { calm:"안정", warn:"주의", fear:"공포", na:"—" };
+  var S = { data:null, lastFetch:0, busy:false, open:{} };
+
+  function $(s, r){ return (r||document).querySelector(s); }
+  function $$(s, r){ return Array.prototype.slice.call((r||document).querySelectorAll(s)); }
+  function esc(s){
+    return String(s == null ? "" : s)
+      .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+      .replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+  }
+  function fmt(v, d){
+    if(v === null || v === undefined || v === "" || !isFinite(Number(v))) return "—";
+    var n = Number(v), dec = (d === undefined || d === null) ? 2 : d;
+    var s = Math.abs(n).toFixed(dec), parts = s.split(".");
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    return (n < 0 && Number(s) !== 0 ? "-" : "") + parts.join(".");
+  }
+  function fmtT(v){
+    if(v === null || v === undefined || !isFinite(Number(v))) return "—";
+    var n = Number(v);
+    var s = n.toFixed(2).replace(/\.00$/, "").replace(/(\.\d)0$/, "$1");
+    var parts = s.split(".");
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    return parts.join(".");
+  }
+  function shortDay(iso){
+    if(!iso) return "";
+    var p = String(iso).split("-");
+    if(p.length < 3) return String(iso);
+    return Number(p[1]) + "/" + Number(p[2]);
+  }
+  function toast(msg){
+    var el = $("#toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function(){ el.classList.remove("show"); }, 2600);
+  }
+
+  /* ---------------- thresholds (localStorage: threshold_<id>) ---------------- */
+  function defaultsOf(m){ return { warn:Number(m.defaults.warn), fear:Number(m.defaults.fear) }; }
+  function getTh(m){
+    var d = defaultsOf(m);
+    try {
+      var raw = localStorage.getItem("threshold_" + m.id);
+      if(raw){
+        var v = JSON.parse(raw);
+        if(v && isFinite(Number(v.warn)) && isFinite(Number(v.fear))){
+          return { warn:Number(v.warn), fear:Number(v.fear) };
+        }
+      }
+    } catch(e){}
+    return d;
+  }
+  function setTh(m, th){
+    try { localStorage.setItem("threshold_" + m.id, JSON.stringify({ warn:th.warn, fear:th.fear })); } catch(e){}
+  }
+
+  function judgeVal(m){
+    var v = (m.judge === "change_pct") ? m.change_pct : m.value;
+    return (v === null || v === undefined) ? NaN : Number(v);
+  }
+  function statusOf(m, th){
+    var v = judgeVal(m);
+    if(!isFinite(v)) return "na";
+    if(m.fear_dir === "high"){
+      if(v >= th.fear) return "fear";
+      if(v >= th.warn) return "warn";
+      return "calm";
+    }
+    if(v <= th.fear) return "fear";
+    if(v <= th.warn) return "warn";
+    return "calm";
+  }
+
+  /* ---------------- sparkline ---------------- */
+  function sparkline(m, th){
+    var raw = m.history || [], pts = [];
+    for(var i=0;i<raw.length;i++){
+      var v = Number(raw[i][1]);
+      if(isFinite(v)) pts.push(v);
+    }
+    if(pts.length < 3) return '<div class="no-spark">차트 데이터를 받지 못했어요</div>';
+
+    var W = 300, H = 66, PX = 2, PY = 7;
+    var showBands = (m.judge === "value");
+    var dom = pts.slice();
+    if(showBands){ dom.push(th.warn, th.fear); }
+    var mn = Math.min.apply(null, dom), mx = Math.max.apply(null, dom);
+    if(mx === mn){ mx = mn + 1; mn = mn - 1; }
+    var pad = (mx - mn) * 0.10; mn -= pad; mx += pad;
+    var span = mx - mn;
+
+    function X(i){ return PX + (W - 2*PX) * (i / (pts.length - 1)); }
+    function Y(v){ return H - PY - (H - 2*PY) * ((v - mn) / span); }
+
+    var g = "";
+    if(showBands){
+      var yW = Y(th.warn), yF = Y(th.fear);
+      function band(y1, y2, cls){
+        var t = Math.min(y1, y2), b = Math.max(y1, y2);
+        if(b - t < 0.6) return "";
+        return '<rect x="0" y="'+t.toFixed(1)+'" width="'+W+'" height="'+(b-t).toFixed(1)+
+               '" fill="var(--'+cls+')" opacity="0.10"/>';
+      }
+      if(m.fear_dir === "high"){
+        g += band(yW, H, "calm") + band(yF, yW, "warn") + band(0, yF, "fear");
+      } else {
+        g += band(0, yW, "calm") + band(yW, yF, "warn") + band(yF, H, "fear");
+      }
+      g += '<line x1="0" x2="'+W+'" y1="'+yW.toFixed(1)+'" y2="'+yW.toFixed(1)+
+           '" stroke="var(--warn)" stroke-width="1" stroke-dasharray="3 3" opacity=".55" vector-effect="non-scaling-stroke"/>';
+      g += '<line x1="0" x2="'+W+'" y1="'+yF.toFixed(1)+'" y2="'+yF.toFixed(1)+
+           '" stroke="var(--fear)" stroke-width="1" stroke-dasharray="3 3" opacity=".55" vector-effect="non-scaling-stroke"/>';
+    }
+
+    var d = "", area = "";
+    for(var k=0;k<pts.length;k++){
+      d += (k ? "L" : "M") + X(k).toFixed(2) + " " + Y(pts[k]).toFixed(2) + " ";
+    }
+    area = "M" + X(0).toFixed(2) + " " + H + " " + d.replace(/^M/, "L") +
+           "L" + X(pts.length-1).toFixed(2) + " " + H + " Z";
+
+    var st = statusOf(m, th);
+    var stroke = st === "na" ? "var(--muted)" : "var(--" + st + ")";
+    var lastX = X(pts.length - 1), lastY = Y(pts[pts.length - 1]);
+
+    return '<svg class="spark" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" aria-hidden="true">' +
+      g +
+      '<path d="'+area+'" fill="'+stroke+'" opacity="0.10" stroke="none"/>' +
+      '<path d="'+d+'" fill="none" stroke="'+stroke+'" stroke-width="1.6" stroke-linejoin="round" ' +
+        'stroke-linecap="round" vector-effect="non-scaling-stroke"/>' +
+      '<circle cx="'+lastX.toFixed(2)+'" cy="'+lastY.toFixed(2)+'" r="2.6" fill="'+stroke+'" ' +
+        'stroke="var(--surface)" stroke-width="1.2" vector-effect="non-scaling-stroke"/>' +
+      '</svg>';
+  }
+
+  /* ---------------- cards ---------------- */
+  function changeHtml(m){
+    var c = (m.change === null || m.change === undefined) ? null : Number(m.change);
+    if(c === null || !isFinite(c)) return '<div class="chg" data-dir="na">전일값 없음</div>';
+    var arrow = c > 0 ? "▲" : (c < 0 ? "▼" : "•");
+    /* 기준선 방향으로 움직였으면 빨간색 */
+    var bad = (m.fear_dir === "high") ? (c > 0) : (c < 0);
+    var dir = (c === 0) ? "flat" : (bad ? "bad" : "good");
+    var pct = (m.change_pct === null || m.change_pct === undefined) ? "" :
+      " (" + (Number(m.change_pct) > 0 ? "+" : "") + fmt(m.change_pct, 2) + "%)";
+    var ref = m.ref_day ? '<span class="ref">vs ' + shortDay(m.ref_day) + '</span>' : "";
+    var dec = (Math.abs(c) < 1) ? Math.max(m.decimals, 2) : m.decimals;
+    return '<div class="chg" data-dir="'+dir+'">' + arrow + " " +
+      fmt(Math.abs(c), dec) + pct + ref + '</div>';
+  }
+
+  function rangeHtml(m){
+    var hi = m.hi52, lo = m.lo52, v = judgeVal(m);
+    if(hi === null || hi === undefined || lo === null || lo === undefined || !(hi > lo) || !isFinite(v)) return "";
+    var pos = Math.max(0, Math.min(100, ((v - lo) / (hi - lo)) * 100));
+    return '<div class="range">' +
+      '<div class="range-track"><i style="left:'+pos.toFixed(1)+'%"></i></div>' +
+      '<div class="range-lbl"><span>52주 저 ' + fmt(lo, m.decimals) + '</span>' +
+      '<span>고 ' + fmt(hi, m.decimals) + '</span></div></div>';
+  }
+
+  function thrHtml(m, th){
+    var word = m.fear_dir === "high" ? "이상" : "이하";
+    var step = m.step || 1;
+    return '<div class="thr" ' + (S.open[m.id] ? "" : "hidden") + '>' +
+      '<div class="thr-row">' +
+        '<label><span class="thr-k w">주의</span>' +
+          '<input type="number" inputmode="decimal" step="'+step+'" data-k="warn" value="'+th.warn+'" aria-label="주의 기준">' +
+          '<span class="thr-u">'+word+'</span></label>' +
+        '<label><span class="thr-k f">공포</span>' +
+          '<input type="number" inputmode="decimal" step="'+step+'" data-k="fear" value="'+th.fear+'" aria-label="공포 기준">' +
+          '<span class="thr-u">'+word+'</span></label>' +
+      '</div>' +
+      '<div class="thr-foot">' +
+        '<span class="thr-hint">' + esc(m.hint || "") + '</span>' +
+        '<button type="button" class="thr-reset" data-act="reset">기본값</button>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function cardHtml(m){
+    var th = getTh(m), st = statusOf(m, th);
+    var word = m.fear_dir === "high" ? "이상" : "이하";
+    var stateTxt;
+    if(st === "fear") stateTxt = '<span class="st-fear">공포</span> · <span class="k">' + fmtT(th.fear) + '</span> ' + word;
+    else if(st === "warn") stateTxt = '<span class="st-warn">주의</span> · <span class="k">' + fmtT(th.warn) + '</span> ' + word;
+    else if(st === "calm") stateTxt = '<span class="st-calm">안정</span> · 주의선 <span class="k">' + fmtT(th.warn) + '</span>';
+    else stateTxt = '<span class="st-na">값 없음</span>';
+
+    var extra = "";
+    if(m.id === "fear_greed" && m.rating_ko) extra = " · " + esc(m.rating_ko);
+    if(m.id === "yield_spread" && m.ten_year !== undefined){
+      extra = " · 10년 " + fmt(m.ten_year, 2) + "% / 3개월 " + fmt(m.three_month, 2) + "%";
+    }
+    var stale = m.stale ? '<span class="stale-tag">지난 값</span>' : "";
+
+    return '<article class="card" data-id="'+esc(m.id)+'" data-st="'+st+'">' +
+      '<div class="card-hd">' +
+        '<span class="lamp-sm" data-s="'+st+'"></span>' +
+        '<div class="card-title"><h3>'+esc(m.label)+'</h3><span class="card-sub">'+esc(m.sub||"")+'</span></div>' +
+        '<button class="thr-btn" type="button" data-act="thr" aria-expanded="'+(S.open[m.id]?"true":"false")+'">기준선</button>' +
+      '</div>' +
+      '<div class="readout">' +
+        '<div class="val"><span class="num">'+fmt(m.value, m.decimals)+'</span>' +
+          (m.unit ? '<span class="unit">'+esc(m.unit)+'</span>' : "") + '</div>' +
+        changeHtml(m) +
+      '</div>' +
+      '<div class="screen">' + sparkline(m, th) +
+        '<div class="screen-ft"><span>1년</span><span>지금</span></div>' +
+      '</div>' +
+      rangeHtml(m) +
+      thrHtml(m, th) +
+      '<div class="card-ft"><span class="state-txt">' + stateTxt + extra + '</span>' +
+        '<span class="src">' + esc(m.source||"") + (m.as_of ? " " + shortDay(m.as_of) : "") + '</span></div>' +
+      stale +
+    '</article>';
+  }
+
+  function renderGrid(){
+    var grid = $("#grid");
+    if(!S.data || !S.data.metrics || !S.data.metrics.length){
+      grid.innerHTML = '<div class="err">시장 데이터를 받지 못했어요. 잠시 뒤 새로고침을 눌러 주세요.<br>' +
+        '<button type="button" id="retryBtn">다시 시도</button></div>';
+      var rb = $("#retryBtn");
+      if(rb) rb.addEventListener("click", function(){ fetchData(false); });
+      return;
+    }
+    grid.innerHTML = S.data.metrics.map(cardHtml).join("");
+    $$(".thr-btn", grid).forEach(function(btn){
+      btn.addEventListener("click", function(){
+        var card = btn.closest(".card"), id = card.getAttribute("data-id");
+        var box = $(".thr", card), open = box.hasAttribute("hidden");
+        if(open) box.removeAttribute("hidden"); else box.setAttribute("hidden","");
+        btn.setAttribute("aria-expanded", open ? "true" : "false");
+        S.open[id] = open;
+      });
+    });
+    $$(".thr input", grid).forEach(function(inp){
+      inp.addEventListener("input", function(){ applyThreshold(inp, false); });
+      inp.addEventListener("change", function(){ applyThreshold(inp, true); });
+      inp.addEventListener("blur", function(){ applyThreshold(inp, true); });
+    });
+    $$(".thr-reset", grid).forEach(function(btn){
+      btn.addEventListener("click", function(){
+        var card = btn.closest(".card");
+        var m = metricById(card.getAttribute("data-id"));
+        if(!m) return;
+        try { localStorage.removeItem("threshold_" + m.id); } catch(e){}
+        S.open[m.id] = true;
+        refreshCard(m);
+        toast("기본 기준선으로 되돌렸어요");
+      });
+    });
+  }
+
+  function metricById(id){
+    if(!S.data || !S.data.metrics) return null;
+    for(var i=0;i<S.data.metrics.length;i++){ if(S.data.metrics[i].id === id) return S.data.metrics[i]; }
+    return null;
+  }
+
+  function applyThreshold(inp, commit){
+    var card = inp.closest(".card");
+    var m = metricById(card.getAttribute("data-id"));
+    if(!m) return;
+    var th = getTh(m);
+    var which = inp.getAttribute("data-k");
+    var raw = parseFloat(String(inp.value).replace(/[^0-9.\-]/g, ""));
+    if(!isFinite(raw)){
+      if(commit){ inp.value = String(th[which]); }
+      return;
+    }
+    var step = Number(m.step) || 1;
+    if(commit){
+      if(m.fear_dir === "high"){
+        if(which === "warn" && raw >= th.fear) th.fear = roundTo(raw + step, step);
+        if(which === "fear" && raw <= th.warn) th.warn = roundTo(raw - step, step);
+      } else {
+        if(which === "warn" && raw <= th.fear) th.fear = roundTo(raw - step, step);
+        if(which === "fear" && raw >= th.warn) th.warn = roundTo(raw + step, step);
+      }
+      th[which] = raw;
+      setTh(m, th);
+      var otherKey = (which === "warn") ? "fear" : "warn";
+      var other = $('.thr input[data-k="' + otherKey + '"]', card);
+      if(other) other.value = String(th[otherKey]);
+    } else {
+      th[which] = raw;   /* preview only - saved when the field is left */
+    }
+    updateCardHead(card, m, th);
+  }
+
+  function roundTo(v, step){
+    var dec = String(step).indexOf(".") >= 0 ? String(step).split(".")[1].length : 0;
+    return Number(v.toFixed(dec));
+  }
+
+  /* update only the parts a threshold change touches (keeps input focus) */
+  function updateCardHead(card, m, th){
+    var st = statusOf(m, th);
+    card.setAttribute("data-st", st);
+    var lamp = $(".lamp-sm", card);
+    if(lamp) lamp.setAttribute("data-s", st);
+    var word = m.fear_dir === "high" ? "이상" : "이하";
+    var stateTxt;
+    if(st === "fear") stateTxt = '<span class="st-fear">공포</span> · <span class="k">' + fmtT(th.fear) + '</span> ' + word;
+    else if(st === "warn") stateTxt = '<span class="st-warn">주의</span> · <span class="k">' + fmtT(th.warn) + '</span> ' + word;
+    else if(st === "calm") stateTxt = '<span class="st-calm">안정</span> · 주의선 <span class="k">' + fmtT(th.warn) + '</span>';
+    else stateTxt = '<span class="st-na">값 없음</span>';
+    var extra = "";
+    if(m.id === "fear_greed" && m.rating_ko) extra = " · " + esc(m.rating_ko);
+    if(m.id === "yield_spread" && m.ten_year !== undefined) extra = " · 10년 " + fmt(m.ten_year, 2) + "% / 3개월 " + fmt(m.three_month, 2) + "%";
+    var stEl = $(".state-txt", card);
+    if(stEl) stEl.innerHTML = stateTxt + extra;
+    var screen = $(".screen", card);
+    if(screen) screen.innerHTML = sparkline(m, th) + '<div class="screen-ft"><span>1년</span><span>지금</span></div>';
+    renderHero();
+  }
+
+  function refreshCard(m){
+    renderGrid();
+    renderHero();
+  }
+
+  /* ---------------- hero ---------------- */
+  function renderHero(){
+    var el = $("#heroStatus"), counts = $("#heroCounts"), list = $("#heroList");
+    if(!S.data || !S.data.metrics || !S.data.metrics.length){
+      el.textContent = "값 없음"; el.className = "st-na"; counts.textContent = ""; list.innerHTML = "";
+      $$("#hero .lamp").forEach(function(l){ l.classList.remove("on"); });
+      return;
+    }
+    var c = { calm:0, warn:0, fear:0 }, rows = [];
+    S.data.metrics.forEach(function(m){
+      var th = getTh(m), st = statusOf(m, th);
+      if(c[st] !== undefined) c[st]++;
+      rows.push({ m:m, st:st });
+    });
+    var overall = c.fear > 0 ? "fear" : (c.warn > 0 ? "warn" : "calm");
+    $$("#hero .lamp").forEach(function(l){ l.classList.toggle("on", l.getAttribute("data-s") === overall); });
+    $("#hero").setAttribute("data-st", overall);
+    el.textContent = ST[overall];
+    el.className = "st-" + overall;
+    counts.textContent = "공포 " + c.fear + " · 주의 " + c.warn + " · 안정 " + c.calm;
+    var hits = rows.filter(function(r){ return r.st === "fear" || r.st === "warn"; });
+    if(!hits.length){
+      list.innerHTML = '<li class="hit st-calm">모든 지표가 안정 구간입니다</li>';
+    } else {
+      hits.sort(function(a, b){ return (a.st === "fear" ? 0 : 1) - (b.st === "fear" ? 0 : 1); });
+      list.innerHTML = hits.map(function(r){
+        var m = r.m;
+        var tag = (m.id === "fear_greed" && m.rating_ko) ? ' <span class="hit-tag">' + esc(m.rating_ko) + '</span>' : "";
+        return '<li class="hit st-' + r.st + '">' + esc(m.label) + ' <b>' +
+          fmt(judgeVal(m), m.decimals) + '</b>' + (m.unit ? esc(m.unit) : "") + tag + '</li>';
+      }).join("");
+    }
+  }
+
+  /* ---------------- CNN components ---------------- */
+  function renderComps(){
+    var ul = $("#compList");
+    var comps = (S.data && S.data.cnn_components) || [];
+    if(!comps.length){
+      ul.innerHTML = '<li class="comp"><div class="comp-n"><span>세부 지표를 받지 못했어요</span></div></li>';
+      return;
+    }
+    ul.innerHTML = comps.map(function(c){
+      var s = (c.score === null || c.score === undefined) ? null : Number(c.score);
+      var cls = "c-mid";
+      if(s !== null){
+        if(s <= 25) cls = "c-fear";
+        else if(s <= 45) cls = "c-warn";
+        else if(s >= 75) cls = "c-calm";
+        else if(s >= 55) cls = "c-warn";
+      }
+      var w = s === null ? 0 : Math.max(1, Math.min(100, s));
+      return '<li class="comp">' +
+        '<div class="comp-n"><span>' + esc(c.label) + '</span><span>' + esc(c.sub || "") + '</span></div>' +
+        '<div class="comp-bar"><i class="' + cls + '" style="width:' + w.toFixed(1) + '%"></i></div>' +
+        '<span class="comp-s">' + (s === null ? "—" : fmt(s, 1)) + '</span>' +
+      '</li>';
+    }).join("");
+  }
+
+  /* ---------------- journal ---------------- */
+  function listNotes(){
+    var out = [];
+    try {
+      for(var i=0;i<localStorage.length;i++){
+        var k = localStorage.key(i);
+        if(k && k.indexOf("note_") === 0){
+          try {
+            var v = JSON.parse(localStorage.getItem(k));
+            if(v && v.t) out.push(v);
+          } catch(e){}
+        }
+      }
+    } catch(e){}
+    out.sort(function(a, b){ return b.t - a.t; });
+    return out;
+  }
+
+  function statusCountsNow(){
+    var c = { calm:0, warn:0, fear:0 };
+    if(S.data && S.data.metrics){
+      S.data.metrics.forEach(function(m){
+        var st = statusOf(m, getTh(m));
+        if(c[st] !== undefined) c[st]++;
+      });
+    }
+    return c;
+  }
+
+  function renderNotes(){
+    var list = $("#noteList"), empty = $("#noteEmpty");
+    var notes = listNotes();
+    empty.style.display = notes.length ? "none" : "block";
+    list.innerHTML = notes.map(function(n){
+      var d = new Date(n.t);
+      var stamp = (d.getMonth() + 1) + "/" + d.getDate() + " " +
+        ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+      var st = n.st || "calm";
+      var chips = "";
+      if(n.snap && S.data && S.data.metrics){
+        chips = S.data.metrics.map(function(m){
+          var v = n.snap[m.id];
+          if(v === null || v === undefined) return "";
+          var nm = m.id === "usdkrw" ? "환율" : (m.id === "vix" ? "VIX" :
+                   (m.id === "fear_greed" ? "공포탐욕" : (m.id === "kospi" ? "코스피" : "금리차")));
+          return "<span>" + nm + " " + fmt(v, m.decimals) + "</span>";
+        }).join("");
+      }
+      return '<li class="note" data-st="' + st + '" data-t="' + n.t + '">' +
+        '<div class="note-top"><span class="note-t">' + stamp + '</span>' +
+          '<button class="note-del" type="button" data-act="del" data-t="' + n.t + '" aria-label="메모 삭제">✕</button></div>' +
+        '<div class="note-x">' + esc(n.text) + '</div>' +
+        (chips ? '<div class="note-chips">' + chips + '</div>' : "") +
+      '</li>';
+    }).join("");
+    $$('.note-del', list).forEach(function(btn){
+      btn.addEventListener("click", function(){
+        if(btn.getAttribute("data-arm") !== "1"){
+          btn.setAttribute("data-arm", "1");
+          btn.textContent = "삭제";
+          setTimeout(function(){
+            if(btn.getAttribute("data-arm") === "1"){
+              btn.removeAttribute("data-arm");
+              btn.textContent = "✕";
+            }
+          }, 3000);
+          return;
+        }
+        var t = btn.getAttribute("data-t");
+        try { localStorage.removeItem("note_" + t); } catch(e){}
+        renderNotes();
+        toast("메모를 지웠어요");
+      });
+    });
+  }
+
+  function addNote(text){
+    var ms = Date.now(), snap = {};
+    if(S.data && S.data.metrics){
+      S.data.metrics.forEach(function(m){ snap[m.id] = m.value; });
+    }
+    var c = statusCountsNow();
+    var st = c.fear > 0 ? "fear" : (c.warn > 0 ? "warn" : "calm");
+    try {
+      localStorage.setItem("note_" + ms, JSON.stringify({ t:ms, text:text, snap:snap, st:st }));
+    } catch(e){ toast("저장하지 못했어요"); return; }
+    renderNotes();
+    toast("기록했어요");
+  }
+
+  /* ---------------- data ---------------- */
+  function paint(){
+    renderGrid();
+    renderHero();
+    renderComps();
+    renderNotes();
+    var asOf = (S.data && S.data.as_of) ? (function(){
+      var p = String(S.data.as_of).split("-");
+      if(p.length < 3) return S.data.as_of;
+      return p[0] + "년 " + Number(p[1]) + "월 " + Number(p[2]) + "일 종가 기준";
+    })() : "기준 없음";
+    $("#asOf").textContent = asOf;
+    var ft = $("#fetchedAt");
+    if(ft){
+      var g = (S.data && S.data.generated_at) ? new Date(S.data.generated_at) : null;
+      if(g && !isNaN(g.getTime())){
+        ft.textContent = "자료 갱신 " + (g.getMonth() + 1) + "/" + g.getDate() + " " +
+          ("0" + g.getHours()).slice(-2) + ":" + ("0" + g.getMinutes()).slice(-2);
+      } else if(S.data && S.data.as_of){
+        ft.textContent = "자료 갱신 " + shortDay(S.data.as_of);
+      } else {
+        ft.textContent = "자료 갱신 —";
+      }
+    }
+  }
+
+  function fetchData(manual){
+    if(S.busy) return;
+    S.busy = true;
+    var btn = $("#btnRefresh");
+    btn.classList.add("spin");
+    btn.disabled = true;
+    $("#refreshLabel").textContent = "불러오는 중";
+    var url = "data/market.json?t=" + Date.now();
+    fetch(url, { cache:"no-store" })
+      .then(function(r){ if(!r.ok) throw new Error("http " + r.status); return r.json(); })
+      .then(function(j){
+        if(!j || !j.metrics) throw new Error("bad payload");
+        S.data = j;
+        S.lastFetch = Date.now();
+        paint();
+        if(manual) toast(j.metrics.length ? "자료를 다시 불러왔어요" : "값을 받지 못했어요");
+      })
+      .catch(function(){
+        if(!S.data || !S.data.metrics || !S.data.metrics.length) paint();
+        if(manual) toast("새로고침에 실패했어요. 마지막 값을 보여 드려요");
+      })
+      .then(function(){
+        S.busy = false;
+        btn.classList.remove("spin");
+        btn.disabled = false;
+        $("#refreshLabel").textContent = "새로고침";
+      });
+  }
+
+  function boot(){
+    fetchData(false);
+  }
+
+  $("#btnRefresh").addEventListener("click", function(){ fetchData(true); });
+
+  document.addEventListener("visibilitychange", function(){
+    if(document.hidden) return;
+    if(Date.now() - S.lastFetch < 90000) return;
+    var ae = document.activeElement;
+    if(ae && ae.closest && ae.closest("#grid")) return;   /* don't yank a field being edited */
+    fetchData(false);
+  });
+
+  $("#noteForm").addEventListener("submit", function(e){
+    e.preventDefault();
+    var ta = $("#noteText");
+    var text = (ta.value || "").trim();
+    if(!text){ toast("남길 내용을 적어 주세요"); ta.focus(); return; }
+    addNote(text);
+    ta.value = "";
+    ta.blur();
+  });
+
+  boot();
+})();
+</script>
+</body>
+</html>
