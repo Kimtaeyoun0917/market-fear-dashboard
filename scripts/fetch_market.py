@@ -181,6 +181,22 @@ SPECS = [
         "hint": "10년물 금리 상승은 할인율 부담 · 높을수록 불안",
     },
     {
+        "id": "us_short",
+        "label": "미국 단기·기준 금리",
+        "sub": "US 3M T-BILL · FED FUNDS",
+        "unit": "%",
+        "decimals": 3,
+        "judge": "value",
+        "judge_unit": "%",
+        "fear_dir": "high",
+        "defaults": {"warn": 4.5, "fear": 5.0},
+        "step": 0.05,
+        "th_unit": "%",
+        "change_unit": "%p",
+        "source": "야후 파이낸스",
+        "hint": "미 3개월 국채 수익률(^IRX) · 아래에 연준 기준금리 표시 · 높을수록 긴축 부담",
+    },
+    {
         "id": "yield_spread",
         "label": "장단기 금리차",
         "sub": "미 10년 − 3개월",
@@ -194,10 +210,71 @@ SPECS = [
         "source": "야후 파이낸스",
         "hint": "0 아래면 역전(경기 침체 신호) · 낮을수록 불안",
     },
+    {
+        "id": "kr_rate",
+        "label": "한국 금리 (국고채 3년)",
+        "sub": "KOR 3Y TREASURY · BOK BASE",
+        "unit": "%",
+        "decimals": 3,
+        "judge": "value",
+        "judge_unit": "%",
+        "fear_dir": "high",
+        "defaults": {"warn": 3.6, "fear": 4.0},
+        "step": 0.05,
+        "th_unit": "%",
+        "change_unit": "%p",
+        "source": "네이버 금융",
+        "hint": "한국 국고채 3년물 수익률 · 아래에 한국은행 기준금리 표시 · 높을수록 부담",
+    },
+    {
+        "id": "oil",
+        "label": "WTI 유가",
+        "sub": "WTI CRUDE · CL=F",
+        "unit": "$",
+        "decimals": 2,
+        "judge": "value",
+        "judge_unit": "$",
+        "fear_dir": "high",
+        "defaults": {"warn": 80, "fear": 90},
+        "step": 5,
+        "th_unit": "$",
+        "source": "야후 파이낸스",
+        "hint": "배럴당 달러 · 80달러 이상 주의, 90달러 이상 공포 (인플레·지정학 리스크)",
+    },
+    {
+        "id": "dxy",
+        "label": "달러 인덱스",
+        "sub": "US DOLLAR INDEX · DX-Y.NYB",
+        "unit": "",
+        "decimals": 3,
+        "judge": "value",
+        "judge_unit": "",
+        "fear_dir": "high",
+        "defaults": {"warn": 105, "fear": 110},
+        "step": 1,
+        "source": "야후 파이낸스",
+        "optional": True,
+        "hint": "달러 강세는 신흥국·위험자산에 부담 · 높을수록 불안",
+    },
+    {
+        "id": "hyg",
+        "label": "하이일드 채권 HYG",
+        "sub": "iSHARES HY CORP BOND ETF · HYG",
+        "unit": "$",
+        "decimals": 2,
+        "judge": "value",
+        "judge_unit": "$",
+        "fear_dir": "low",
+        "defaults": {"warn": 78, "fear": 75},
+        "step": 0.5,
+        "source": "야후 파이낸스",
+        "optional": True,
+        "hint": "하이일드 채권 가격 하락 = 신용 경계 · 낮을수록 불안",
+    },
 ]
 
 
-SOURCE_KEY = {"us10y": "tnx"}
+SOURCE_KEY = {"us10y": "tnx", "us_short": "irx"}
 
 
 # ---------------------------------------------------------------- sources
@@ -253,6 +330,93 @@ def yahoo(symbol):
         "prev": prev,
         "prev_day": prev_day,
         "cur_day": cur_day,
+        "history": hist,
+        "hi": max(vals),
+        "lo": min(vals),
+        "ok": True,
+    }
+
+
+NAVER_BASE = "https://stock.naver.com/api/securityService/marketindex"
+NAVER_HEADERS = dict(UA)
+NAVER_HEADERS.update({"Accept": "application/json", "Referer": "https://finance.naver.com/marketindex/"})
+
+
+def _num(s):
+    try:
+        return float(str(s).replace(",", "").strip())
+    except Exception:
+        return None
+
+
+def naver_get(path):
+    r = requests.get(NAVER_BASE + path, headers=NAVER_HEADERS, timeout=HTTP_TIMEOUT)
+    r.raise_for_status()
+    return r.json()
+
+
+def naver_standard_rates():
+    """미국·한국 기준금리 (네이버 금융 시장지표 기준금리)."""
+    rows = naver_get("/majors/standardInterest")
+    out = {}
+    for row in rows or []:
+        nat = row.get("nationType")
+        if nat not in ("USA", "KOR"):
+            continue
+        v = _num(row.get("closePrice"))
+        if v is None:
+            continue
+        out[nat] = {
+            "value": v,
+            "date": str(row.get("localTradedAt") or "")[:10] or None,
+            "name": row.get("name") or "",
+        }
+    if not out:
+        raise ValueError("naver standardInterest empty")
+    return out
+
+
+def naver_kr3y():
+    """한국 국고채 3년: 현재 수익률 + 일별 종가 이력(최근 약 1년, 60개씩 최대 4페이지)."""
+    rows = naver_get("/bond/nation/KOR")
+    cur = None
+    for row in rows or []:
+        if row.get("reutersCode") == "KR3YT=RR":
+            cur = row
+            break
+    if not cur:
+        raise ValueError("KR3YT=RR not found")
+    value = _num(cur.get("closePrice"))
+    if value is None:
+        raise ValueError("KR3YT=RR empty price")
+    cur_day = str(cur.get("localTradedAt") or "")[:10]
+    series = {}
+    for page in range(1, 5):
+        px = naver_get(f"/bond/{quote('KR3YT=RR', safe='')}/prices?page={page}&pageSize=60")
+        if not isinstance(px, list) or not px:
+            break
+        for row in px:
+            day = str(row.get("localTradedAt") or "")[:10]
+            v = _num(row.get("closePrice"))
+            if day and v is not None:
+                series.setdefault(day, v)
+        if len(px) < 60:
+            break
+    if cur_day:
+        series[cur_day] = value
+    if not series:
+        raise ValueError("KR3YT history empty")
+    days = sorted(series)
+    earlier = [d for d in days if d < (cur_day or days[-1])]
+    prev_day = earlier[-1] if earlier else None
+    prev = series.get(prev_day) if prev_day else None
+    hist = [[d, series[d]] for d in days]
+    vals = [series[d] for d in days]
+    return {
+        "value": value,
+        "prev": prev,
+        "prev_day": prev_day,
+        "cur_day": cur_day or days[-1],
         "history": hist,
         "hi": max(vals),
         "lo": min(vals),
@@ -427,6 +591,11 @@ def build_payload(prev_payload=None):
         ("sox", lambda: yahoo("^SOX")),
         ("tnx", lambda: yahoo("^TNX")),
         ("irx", lambda: yahoo("^IRX")),
+        ("oil", lambda: yahoo("CL=F")),
+        ("dxy", lambda: yahoo("DX-Y.NYB")),
+        ("hyg", lambda: yahoo("HYG")),
+        ("kr_rate", naver_kr3y),
+        ("naver_std", naver_standard_rates),
         ("fear_greed", cnn_fear_greed),
     ]
     threads = [threading.Thread(target=run, args=(n, f), daemon=True) for n, f in jobs]
@@ -516,6 +685,12 @@ def build_payload(prev_payload=None):
                     "ref_day": None,
                 }
             )
+        if mid in ("us_short", "kr_rate"):
+            std = out.get("naver_std") or {}
+            pr = std.get("USA" if mid == "us_short" else "KOR")
+            if pr:
+                m["policy_rate"] = round(float(pr["value"]), 3)
+                m["policy_rate_date"] = pr.get("date")
         as_days.append(d.get("cur_day"))
         metrics.append(m)
 
