@@ -183,6 +183,9 @@
   .chg[data-dir="good"]{color:var(--calm)}
   .chg[data-dir="flat"],.chg[data-dir="na"]{color:var(--muted)}
   .chg .ref{font-size:10px;font-weight:500;color:var(--muted);letter-spacing:0}
+  .alt{font-family:var(--mono);font-size:10px;font-weight:500;color:var(--muted);letter-spacing:0;margin-left:3px;white-space:nowrap}
+  .val .alt{font-size:11px;margin-left:5px}
+  .range-lbl .alt{font-size:9px;margin-left:2px}
 
   .screen{
     position:relative;border-radius:9px;background:var(--screen);
@@ -237,6 +240,10 @@
   .ord-btn[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--housing-line)}
   .order-hint{font-size:11px;color:var(--muted);font-weight:600}
   .order-hint[hidden]{display:none}
+  .cur-toggle{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap}
+  .cur-btn{padding:8px 10px;font-size:11.5px;gap:4px}
+  .fx-hint{font-family:var(--mono);font-size:10px;color:var(--muted);min-width:0}
+  .fx-hint:empty{display:none}
   .move-btns{display:flex;gap:5px;flex:0 0 auto}
   .move-btns button{
     width:36px;height:36px;padding:0;border-radius:10px;cursor:pointer;
@@ -471,6 +478,11 @@
       <button class="ord-btn" id="btnOrderReset" type="button">기본 순서로 되돌리기</button>
       <button class="ord-btn" id="btnExtra" type="button" aria-pressed="false">추가 지표 보기</button>
       <button class="ord-btn add-btn" id="btnAdd" type="button">+ 종목·지표 추가</button>
+      <div class="cur-toggle" id="curToggle" role="group" aria-label="표시 통화">
+        <button class="ord-btn cur-btn" type="button" data-cur="usd" aria-pressed="true">💵 USD</button>
+        <button class="ord-btn cur-btn" type="button" data-cur="krw" aria-pressed="false">🇰🇷 원화(KRW)</button>
+        <span class="fx-hint" id="fxHint"></span>
+      </div>
       <span class="order-hint" id="orderHint" hidden>◀ ▶ 로 카드를 옮기면 바로 저장돼요</span>
     </div>
 
@@ -520,6 +532,7 @@
     <section class="ask-box">
       <p>앱을 열 때마다 브라우저가 실시간 시세를 직접 받아 옵니다. 실시간 조회가 막히면 마지막으로 저장해 둔 값으로 보여 드려요.</p>
       <p>기준선·판단 메모·카드 순서·직접 추가한 종목·5대 점검 체크는 이 브라우저에만 저장되고, 판단 메모도 이 기기에서만 남습니다.</p>
+      <p>💵 USD ↔ 🇰🇷 원화 버튼으로 달러로 표시되는 종목·지표를 실시간 원/달러 환율로 환산해 볼 수 있어요. 고른 통화는 이 기기에 저장되고, 기준선은 달러 값 그대로 저장됩니다.</p>
       <p>화면의 수치는 조회 시점 기준이며 투자 권유가 아닙니다.</p>
     </section>
 
@@ -608,6 +621,111 @@
     parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
     return parts.join(".");
   }
+  /* ---------------- 표시 통화 (localStorage: currency_mode) ----------------
+     💵 USD  : 원래 단위 그대로 보여 줍니다.
+     🇰🇷 원화 : 달러($)로 표시되는 종목·지표의 현재가·등락폭·52주 저/고·기준선을
+                실시간 원/달러 환율(KRW=X)로 환산해 원화로 보여 주고, 원래 달러가를 작게 함께 적습니다.
+     기준선은 언제나 달러 값으로 저장하고 화면에서만 환산합니다(환율이 바뀌어도 기준은 그대로).
+  ------------------------------------------------------------------------ */
+  var CUR_KEY = "currency_mode";
+  function krwMode(){
+    try { return localStorage.getItem(CUR_KEY) === "krw"; } catch(e){ return false; }
+  }
+  function setKrwMode(on){
+    try { if(on) localStorage.setItem(CUR_KEY, "krw"); else localStorage.removeItem(CUR_KEY); } catch(e){}
+  }
+  function krwRate(){
+    if(!S.data || !S.data.metrics) return null;
+    for(var i = 0; i < S.data.metrics.length; i++){
+      if(S.data.metrics[i].id === "usdkrw"){
+        var v = Number(S.data.metrics[i].value);
+        return (isFinite(v) && v > 0) ? v : null;
+      }
+    }
+    return null;
+  }
+  function krwOf(v){
+    var r = krwRate();
+    if(!r || v === null || v === undefined || v === "" || !isFinite(Number(v))) return null;
+    return Number(v) * r;
+  }
+  /* 달러로 표시되는 항목인가 (지수 pt·%·원화 자산·MDD%는 환산하지 않음) */
+  function isUsdMetric(m){
+    if(!m || m.judge === "mdd") return false;
+    var u = String(m.unit == null ? "" : m.unit).trim();
+    if(u === "$" || u === "달러" || u === "USD") return true;
+    return String(m.currency == null ? "" : m.currency).toUpperCase() === "USD";
+  }
+  function convOn(m){ return krwMode() && isUsdMetric(m) && krwRate() !== null; }
+  function altHtml(alt){
+    return alt ? '<span class="alt">' + esc(alt) + '</span>' : "";
+  }
+  /* 값 하나를 화면 표기로: {num, unit, alt} */
+  function dispOf(m, v){
+    if(v === null || v === undefined || v === "" || !isFinite(Number(v))) return { num:"—", unit:"", alt:"" };
+    var n = Number(v), k = krwOf(n);
+    if(convOn(m) && k !== null){
+      return { num: fmt(Math.round(k), 0), unit: "원", alt: "$" + fmt(n, m.decimals) };
+    }
+    return { num: fmt(n, m.decimals), unit: (m.unit || ""), alt: "" };
+  }
+  function valHtml(m){
+    var d = dispOf(m, m.value);
+    return '<span class="num">' + d.num + '</span>' +
+      (d.unit ? '<span class="unit">' + esc(d.unit) + '</span>' : "") + altHtml(d.alt);
+  }
+  /* 카드 안의 짧은 금액 표기 (52주 저/고, 히어로 목록) */
+  function amtHtml(m, v){
+    if(convOn(m)){
+      var k = krwOf(v);
+      if(k === null) return "—";
+      return fmt(Math.round(k), 0) + "원" + altHtml("$" + fmt(v, m.decimals));
+    }
+    return fmt(v, m.decimals);
+  }
+  /* 기준선(주의·공포) 금액 표기 */
+  function thrText(m, v){
+    if(convOn(m)){
+      var k = krwOf(v);
+      if(k === null) return "—";
+      return fmt(Math.round(k), 0) + "원";
+    }
+    return fmtT(v) + (m.th_unit ? esc(m.th_unit) : "");
+  }
+  function setCurUi(){
+    var cur = krwMode() ? "krw" : "usd";
+    $$(".cur-btn").forEach(function(b){
+      b.setAttribute("aria-pressed", b.getAttribute("data-cur") === cur ? "true" : "false");
+    });
+    var f = $("#fxHint");
+    if(f){
+      var r = krwRate();
+      f.textContent = (cur === "krw" && r) ? "1$ = " + fmt(r, 2) + "원" : "";
+    }
+  }
+  function initCurrency(){
+    $$(".cur-btn").forEach(function(b){
+      b.addEventListener("click", function(){
+        var want = b.getAttribute("data-cur") === "krw";
+        if(want === krwMode()){ setCurUi(); return; }
+        setKrwMode(want);
+        setCurUi();
+        if(S.data){ renderGrid(); renderHero(); } else { renderHero(); }
+        toast(want ? "원화 표시로 바꿨어요 · 실시간 환율 기준" : "달러 표시로 바꿨어요");
+      });
+    });
+    setCurUi();
+  }
+  /* 설치한 앱(PWA)에서는 세로 화면으로 고정 시도 (브라우저 탭은 정책상 무시될 수 있음) */
+  function lockPortrait(){
+    try {
+      if(screen && screen.orientation && typeof screen.orientation.lock === "function"){
+        var p = screen.orientation.lock("portrait");
+        if(p && typeof p.catch === "function") p.catch(function(){});
+      }
+    } catch(e){}
+  }
+
   function shortDay(iso){
     if(!iso) return "";
     var p = String(iso).split("-");
@@ -1373,6 +1491,12 @@
       " (" + (Number(m.change_pct) > 0 ? "+" : "") + fmt(m.change_pct, 2) + "%)";
     var ref = m.ref_day ? '<span class="ref">vs ' + shortDay(m.ref_day) + '</span>' : "";
     var dec = (Math.abs(c) < 1) ? Math.max(m.decimals, 2) : m.decimals;
+    if(convOn(m)){
+      var krwChg = krwOf(Math.abs(c));
+      return '<div class="chg" data-dir="'+dir+'">' + arrow + " " +
+        fmt(Math.round(krwChg), 0) + "원" + pct + ref +
+        altHtml("$" + fmt(Math.abs(c), dec)) + '</div>';
+    }
     return '<div class="chg" data-dir="'+dir+'">' + arrow + " " +
       fmt(Math.abs(c), dec) + pct + ref + '</div>';
   }
@@ -1383,8 +1507,8 @@
     var pos = Math.max(0, Math.min(100, ((v - lo) / (hi - lo)) * 100));
     return '<div class="range">' +
       '<div class="range-track"><i style="left:'+pos.toFixed(1)+'%"></i></div>' +
-      '<div class="range-lbl"><span>52주 저 ' + fmt(lo, m.decimals) + '</span>' +
-      '<span>고 ' + fmt(hi, m.decimals) + '</span></div></div>';
+      '<div class="range-lbl"><span>52주 저 ' + amtHtml(m, lo) + '</span>' +
+      '<span>고 ' + amtHtml(m, hi) + '</span></div></div>';
   }
 
   function statsHtml(m){
@@ -1404,27 +1528,30 @@
   function stateHtml(m, th){
     var st = statusOf(m, th);
     var word = m.fear_dir === "high" ? "이상" : "이하";
-    var tu = m.th_unit ? esc(m.th_unit) : "";
-    if(st === "fear") return '<span class="st-fear">공포</span> · <span class="k">' + fmtT(th.fear) + tu + '</span> ' + word;
-    if(st === "warn") return '<span class="st-warn">주의</span> · <span class="k">' + fmtT(th.warn) + tu + '</span> ' + word;
-    if(st === "calm") return '<span class="st-calm">안정</span> · 주의선 <span class="k">' + fmtT(th.warn) + tu + '</span>';
+    if(st === "fear") return '<span class="st-fear">공포</span> · <span class="k">' + thrText(m, th.fear) + '</span> ' + word;
+    if(st === "warn") return '<span class="st-warn">주의</span> · <span class="k">' + thrText(m, th.warn) + '</span> ' + word;
+    if(st === "calm") return '<span class="st-calm">안정</span> · 주의선 <span class="k">' + thrText(m, th.warn) + '</span>';
     return '<span class="st-na">값 없음</span>';
   }
 
   function thrHtml(m, th){
     var word = m.fear_dir === "high" ? "이상" : "이하";
-    var step = m.step || 1;
-    var usfx = esc(m.th_unit ? (m.th_unit + " " + word) : word);
+    var conv = convOn(m);
+    var step = conv ? Math.max(1, Math.round((m.step || 1) * krwRate())) : (m.step || 1);
+    var usfx = esc(conv ? ("원 " + word) : (m.th_unit ? (m.th_unit + " " + word) : word));
+    var vWarn = conv ? Math.round(Number(th.warn) * krwRate()) : th.warn;
+    var vFear = conv ? Math.round(Number(th.fear) * krwRate()) : th.fear;
     var note = (m.judge === "mdd")
-      ? '<div class="thr-note">단위: % (52주 고점 대비 하락폭) · 양수 10을 넣어도 -10%로 처리</div>' : "";
+      ? '<div class="thr-note">단위: % (52주 고점 대비 하락폭) · 양수 10을 넣어도 -10%로 처리</div>'
+      : (conv ? '<div class="thr-note">원화로 넣어도 달러 값으로 저장해요 (1$ = ' + fmt(krwRate(), 2) + '원 기준)</div>' : "");
     return '<div class="thr" ' + (S.open[m.id] ? "" : "hidden") + '>' +
       note +
       '<div class="thr-row">' +
         '<label><span class="thr-k w">주의</span>' +
-          '<input type="number" inputmode="decimal" step="'+step+'" data-k="warn" value="'+th.warn+'" aria-label="주의 기준">' +
+          '<input type="number" inputmode="decimal" step="'+step+'" data-k="warn" value="'+vWarn+'" aria-label="주의 기준">' +
           '<span class="thr-u">'+usfx+'</span></label>' +
         '<label><span class="thr-k f">공포</span>' +
-          '<input type="number" inputmode="decimal" step="'+step+'" data-k="fear" value="'+th.fear+'" aria-label="공포 기준">' +
+          '<input type="number" inputmode="decimal" step="'+step+'" data-k="fear" value="'+vFear+'" aria-label="공포 기준">' +
           '<span class="thr-u">'+usfx+'</span></label>' +
       '</div>' +
       '<div class="thr-foot">' +
@@ -1466,8 +1593,7 @@
           '</span>') +
       '</div>' +
       '<div class="readout">' +
-        '<div class="val"><span class="num">'+fmt(m.value, m.decimals)+'</span>' +
-          (m.unit ? '<span class="unit">'+esc(m.unit)+'</span>' : "") + '</div>' +
+        '<div class="val">' + valHtml(m) + '</div>' +
         changeHtml(m) +
       '</div>' +
       statsHtml(m) +
@@ -1560,11 +1686,13 @@
     if(!m) return;
     var th = getTh(m);
     var which = inp.getAttribute("data-k");
+    var rate = convOn(m) ? krwRate() : null;
     var raw = parseFloat(String(inp.value).replace(/[^0-9.\-]/g, ""));
     if(!isFinite(raw)){
-      if(commit){ inp.value = String(th[which]); }
+      if(commit){ inp.value = String(rate ? Math.round(th[which] * rate) : th[which]); }
       return;
     }
+    if(rate) raw = roundTo(raw / rate, Math.max(2, m.decimals));   /* 입력한 원화를 달러로 되돌려 저장 */
     if(m.judge === "mdd") raw = -Math.abs(raw);   /* 양수 하락폭도 음수 %로 통일 */
     var step = Number(m.step) || 1;
     if(commit){
@@ -1580,7 +1708,7 @@
       if(m.judge === "mdd") inp.value = String(raw);
       var otherKey = (which === "warn") ? "fear" : "warn";
       var other = $('.thr input[data-k="' + otherKey + '"]', card);
-      if(other) other.value = String(th[otherKey]);
+      if(other) other.value = String(rate ? Math.round(th[otherKey] * rate) : th[otherKey]);
     } else {
       th[which] = raw;   /* preview only - saved when the field is left */
     }
@@ -1614,6 +1742,7 @@
 
   /* ---------------- hero ---------------- */
   function renderHero(){
+    setCurUi();
     var el = $("#heroStatus"), counts = $("#heroCounts"), list = $("#heroList");
     if(!S.data || !S.data.metrics || !S.data.metrics.length){
       el.textContent = "값 없음"; el.className = "st-na"; counts.textContent = ""; list.innerHTML = "";
@@ -1640,8 +1769,7 @@
       list.innerHTML = hits.map(function(r){
         var m = r.m;
         var tag = (m.id === "fear_greed" && m.rating_ko) ? ' <span class="hit-tag">' + esc(m.rating_ko) + '</span>' : "";
-        var vtxt = (m.judge === "mdd") ? fmt(judgeVal(m), 1) + "%" :
-          fmt(judgeVal(m), m.decimals) + (m.unit ? esc(m.unit) : "");
+        var vtxt = (m.judge === "mdd") ? fmt(judgeVal(m), 1) + "%" : amtHtml(m, judgeVal(m));
         return '<li class="hit st-' + r.st + '">' + esc(m.label) + ' <b>' + vtxt + '</b>' + tag + '</li>';
       }).join("");
     }
@@ -2339,6 +2467,8 @@
     initOrderBar();
     initAddUi();
     initChecklist();
+    initCurrency();
+    lockPortrait();       /* 설치한 앱에서 세로 고정 시도 */
     fetchData();          /* 저장본으로 0.1초 안에 먼저 그림 */
     refreshLive(false);   /* 곧바로 브라우저 실시간 갱신 시작 */
   }

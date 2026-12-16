@@ -10,7 +10,7 @@
  */
 'use strict';
 
-var VERSION = 'v1.0.0';
+var VERSION = 'v1.1.0';
 var CACHE_NAME = 'market-fear-' + VERSION;
 var OFFLINE_FALLBACK = './index.html';
 
