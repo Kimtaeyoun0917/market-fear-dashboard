@@ -7,10 +7,11 @@
 - 한국 금리는 한국 국고채 3년물(네이버 금융, 3.6% 이상 주의·4.0% 이상 공포)과 한국은행 기준금리를 함께 표시합니다.
 - WTI 유가(CL=F)는 배럴당 달러 기준 80달러 이상 주의·90달러 이상 공포입니다.
 - 카드 순서는 `순서 편집`에서 ◀ ▶로 옮기면 바로 `localStorage`(`card_order`)에 저장되고, `기본 순서로 되돌리기`로 초기화합니다.
+- 상단 `+ 종목·지표 추가`로 원하는 티커(예: `NVDA`, `005930.KS`, `GC=F`, `BTC-USD`)를 직접 추가할 수 있습니다. 추가할 때 티커의 최근 1년 차트를 야후 파이낸스에서 조회해 검증하고, 기준선 방식(`고점 대비 하락률(MDD %)` / `목표가 이하` / `목표가 이상`)과 주의·공포 기준을 정합니다. 카드는 기본 카드와 같은 수준(현재가·전일 대비·통화 단위·52주 고점 대비 하락률·200일선 이격도·1년 스파크라인·기준선 편집·순서 이동)으로 동작하며, `localStorage`(`custom_cards`)에 저장돼 새로고침·재방문·`새로고침` 버튼·탭 복귀 시에도 자동으로 갱신됩니다. 카드 오른쪽 `✕`를 두 번 눌러 삭제합니다.
 - 화면 아래 `매수 전 5대 점검 체크리스트`(매크로 유동성·금리 / 수급과 투자 심리 / 선행지표·선행 EPS / 자본효율성·주주환원 / 시나리오·분산·분할매수)의 체크는 `check5_1`~`check5_5` 키로 저장됩니다.
 
 - 배포 주소: https://kimtaeyoun0917.github.io/market-fear-dashboard/
 - 데이터: `data/market.json` (야후 파이낸스 · CNN Fear & Greed · 네이버 금융)
 - 갱신: `.github/workflows/update-market.yml`이 평일 낮(KST)에 주기적으로 `scripts/fetch_market.py`를 실행해 `data/market.json`을 커밋합니다. Actions 탭에서 **Run workflow**로 바로 갱신할 수도 있습니다.
-- 기준선(`threshold_<id>`), 판단 메모(`note_<ts>`), 카드 순서(`card_order`), 추가 지표(`extra_cards`), 5대 점검 체크(`check5_<n>`)는 브라우저 `localStorage`에만 저장됩니다.
+- 기준선(`threshold_<id>`), 판단 메모(`note_<ts>`), 카드 순서(`card_order`), 추가 지표(`extra_cards`), 직접 추가한 종목(`custom_cards`), 5대 점검 체크(`check5_<n>`)는 브라우저 `localStorage`에만 저장됩니다.
 - 수치는 조회 시점 기준이며 투자 권유가 아닙니다.

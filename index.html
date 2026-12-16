@@ -314,6 +314,79 @@
   footer{margin:16px 2px 0;font-size:10.5px;line-height:1.6;color:var(--muted)}
   footer p{margin:0}
 
+  /* ---------- custom cards / add modal ---------- */
+  .ord-btn.add-btn{border-color:var(--ink-2);color:var(--ink)}
+  .card-acts{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto}
+  .del-card{
+    flex:0 0 auto;padding:4px 7px;border-radius:7px;cursor:pointer;
+    border:1px solid var(--line);background:transparent;color:var(--muted);
+    font-family:var(--sans);font-size:10.5px;font-weight:700;-webkit-tap-highlight-color:transparent;
+  }
+  .del-card[data-arm="1"]{color:var(--fear);border-color:var(--fear-line);background:var(--fear-bg);font-size:10px}
+  .modal{position:fixed;inset:0;z-index:30;display:flex;align-items:flex-end;justify-content:center}
+  .modal[hidden]{display:none}
+  @media (min-width:700px){.modal{align-items:center}}
+  .modal-bg{position:absolute;inset:0;background:rgba(8,10,14,.55);backdrop-filter:blur(2px)}
+  .modal-card{
+    position:relative;width:100%;max-width:520px;max-height:92vh;overflow:auto;
+    padding:15px 15px calc(15px + env(safe-area-inset-bottom));
+    border-radius:18px 18px 0 0;border:1px solid var(--line);border-bottom:0;
+    background:var(--surface);box-shadow:0 -10px 40px rgba(0,0,0,.25);
+  }
+  @media (min-width:700px){.modal-card{border-radius:18px;border-bottom:1px solid var(--line)}}
+  .modal-hd{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+  .modal-hd h2{margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em}
+  .modal-x{border:1px solid var(--line);background:var(--surface-2);color:var(--muted);width:32px;height:32px;border-radius:9px;cursor:pointer;font-size:13px;line-height:1;-webkit-tap-highlight-color:transparent}
+  #addForm{display:flex;flex-direction:column;gap:11px}
+  .fld{display:flex;flex-direction:column;gap:4px;min-width:0}
+  .fld-k{font-size:11px;font-weight:800;color:var(--ink-2);letter-spacing:-.01em}
+  .fld-k em{font-style:normal;font-weight:600;color:var(--muted);font-size:10px}
+  .fld-k.w{color:var(--warn)} .fld-k.f{color:var(--fear)}
+  .fld input{
+    width:100%;min-width:0;padding:9px 10px;border-radius:9px;border:1px solid var(--line-2);
+    background:var(--surface-2);color:var(--ink);font-family:var(--mono);font-size:14px;
+  }
+  .fld input[type="text"]{font-family:var(--sans);font-size:14px}
+  .fld input:focus{outline:2px solid var(--line-2);outline-offset:-1px}
+  .fld-h{font-size:10.5px;color:var(--muted);line-height:1.45}
+  .fld-h b{font-family:var(--mono);color:var(--ink-2)}
+  .fld-u{font-family:var(--mono);font-size:10.5px;color:var(--muted)}
+  .chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:-4px}
+  .chips button{
+    padding:5px 9px;border-radius:999px;border:1px solid var(--line-2);background:var(--surface-2);
+    color:var(--ink-2);font-family:var(--sans);font-size:11px;font-weight:700;cursor:pointer;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .chips button:active{transform:translateY(1px)}
+  .add-preview{
+    padding:8px 10px;border-radius:9px;border:1px solid var(--calm-line);background:var(--calm-bg);
+    font-size:12px;line-height:1.45;color:var(--ink-2);font-weight:600;
+  }
+  .add-preview[hidden]{display:none}
+  .add-preview b{font-family:var(--mono);color:var(--ink);font-weight:700}
+  .add-preview.err{border-color:var(--fear-line);background:var(--fear-bg);color:var(--fear-2)}
+  .add-preview.loading{border-color:var(--line);background:var(--surface-2);color:var(--muted)}
+  .segs{display:grid;grid-template-columns:1fr;gap:5px}
+  @media (min-width:420px){.segs{grid-template-columns:repeat(3,minmax(0,1fr))}}
+  .segs button{
+    display:flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;
+    padding:8px 9px;border-radius:9px;border:1px solid var(--line-2);background:var(--surface-2);
+    color:var(--ink-2);font-family:var(--sans);font-size:11.5px;font-weight:700;cursor:pointer;line-height:1.3;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .segs button em{font-style:normal;font-weight:500;font-size:10px;color:var(--muted)}
+  .segs button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--housing-line)}
+  .segs button[aria-pressed="true"] em{color:var(--bg);opacity:.75}
+  .thr-row2{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+  .add-hint{margin:0;font-size:10.5px;color:var(--muted);line-height:1.45}
+  .add-err{margin:0;font-size:11.5px;font-weight:700;color:var(--fear);line-height:1.45}
+  .add-err[hidden]{display:none}
+  .modal-ft{display:flex;justify-content:flex-end;gap:7px;margin-top:2px}
+  .modal-ft button{padding:9px 16px;border-radius:9px;font-family:var(--sans);font-size:13px;font-weight:700;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .btn-ghost{border:1px solid var(--line-2);background:var(--surface-2);color:var(--ink-2)}
+  .btn-primary{border:1px solid var(--housing-line);background:var(--ink);color:var(--bg)}
+  .btn-primary[disabled]{opacity:.55}
+
   .toast{
     position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translate(-50%,16px);
     padding:9px 14px;border-radius:999px;background:var(--ink);color:var(--bg);
@@ -367,6 +440,7 @@
       <button class="ord-btn" id="btnOrder" type="button" aria-pressed="false">⇅ 순서 편집</button>
       <button class="ord-btn" id="btnOrderReset" type="button">기본 순서로 되돌리기</button>
       <button class="ord-btn" id="btnExtra" type="button" aria-pressed="false">추가 지표 보기</button>
+      <button class="ord-btn add-btn" id="btnAdd" type="button">+ 종목·지표 추가</button>
       <span class="order-hint" id="orderHint" hidden>◀ ▶ 로 카드를 옮기면 바로 저장돼요</span>
     </div>
 
@@ -415,7 +489,7 @@
 
     <section class="ask-box">
       <p>앱을 열 때마다 브라우저가 실시간 시세를 직접 받아 옵니다. 실시간 조회가 막히면 마지막으로 저장해 둔 값으로 보여 드려요.</p>
-      <p>기준선·판단 메모·카드 순서·5대 점검 체크는 이 브라우저에만 저장되고, 판단 메모도 이 기기에서만 남습니다.</p>
+      <p>기준선·판단 메모·카드 순서·직접 추가한 종목·5대 점검 체크는 이 브라우저에만 저장되고, 판단 메모도 이 기기에서만 남습니다.</p>
       <p>화면의 수치는 조회 시점 기준이며 투자 권유가 아닙니다.</p>
     </section>
 
@@ -424,6 +498,53 @@
     </footer>
   </main>
 </div>
+<div class="modal" id="addModal" hidden role="dialog" aria-modal="true" aria-labelledby="addTitle">
+  <div class="modal-bg" id="addBg"></div>
+  <div class="modal-card">
+    <div class="modal-hd">
+      <h2 id="addTitle">종목·지표 추가</h2>
+      <button type="button" class="modal-x" id="addClose" aria-label="닫기">✕</button>
+    </div>
+    <form id="addForm" autocomplete="off" novalidate>
+      <label class="fld">
+        <span class="fld-k">티커(심볼)</span>
+        <input type="text" id="addSymbol" placeholder="예: NVDA, 005930.KS, GC=F, BTC-USD" autocapitalize="characters" spellcheck="false" maxlength="24">
+        <span class="fld-h">한국 주식은 <b>.KS</b>(코스피) / <b>.KQ</b>(코스닥)를 붙여요. 예: 삼성전자 <b>005930.KS</b></span>
+      </label>
+      <div class="chips" id="addChips">
+        <button type="button" data-sym="005930.KS" data-name="삼성전자">삼성전자</button>
+        <button type="button" data-sym="000660.KS" data-name="SK하이닉스">SK하이닉스</button>
+        <button type="button" data-sym="NVDA" data-name="엔비디아">엔비디아</button>
+        <button type="button" data-sym="QQQ" data-name="">QQQ</button>
+        <button type="button" data-sym="TLT" data-name="">TLT</button>
+        <button type="button" data-sym="GC=F" data-name="금">금(GC=F)</button>
+      </div>
+      <div class="add-preview" id="addPreview" hidden></div>
+      <label class="fld">
+        <span class="fld-k">표시 이름 <em>(선택)</em></span>
+        <input type="text" id="addName" placeholder="비우면 종목명을 자동으로 써요" maxlength="24">
+      </label>
+      <div class="fld">
+        <span class="fld-k">신호등 기준선 방식</span>
+        <div class="segs" id="addMode" role="radiogroup" aria-label="신호등 기준선 방식">
+          <button type="button" data-mode="mdd" aria-pressed="true">고점 대비 하락률(MDD %)<em>기본 추천</em></button>
+          <button type="button" data-mode="below" aria-pressed="false">목표가 이하<em>저가 매수 타점</em></button>
+          <button type="button" data-mode="above" aria-pressed="false">목표가 이상<em>과열·금리·환율</em></button>
+        </div>
+      </div>
+      <div class="thr-row2">
+        <label class="fld"><span class="fld-k w">주의 기준</span><input type="number" inputmode="decimal" step="any" id="addWarn"><span class="fld-u" id="addWarnU">%</span></label>
+        <label class="fld"><span class="fld-k f">공포 기준</span><input type="number" inputmode="decimal" step="any" id="addFear"><span class="fld-u" id="addFearU">%</span></label>
+      </div>
+      <p class="add-hint" id="addHint"></p>
+      <p class="add-err" id="addErr" hidden></p>
+      <div class="modal-ft">
+        <button type="button" class="btn-ghost" id="addCancel">취소</button>
+        <button type="submit" class="btn-primary" id="addSubmit">추가</button>
+      </div>
+    </form>
+  </div>
+</div>
 <div class="toast" id="toast" role="status"></div>
 
 <script>
@@ -431,7 +552,9 @@
   "use strict";
 
   var ST = { calm:"안정", warn:"주의", fear:"공포", na:"—" };
-  var S = { data:null, lastFetch:0, busy:false, open:{}, liveBusy:false, lastLive:0, liveSnap:null, orderEdit:false };
+  var S = { data:null, lastFetch:0, busy:false, open:{}, liveBusy:false, lastLive:0, liveSnap:null, orderEdit:false,
+            customMetrics:{}, customBusy:false, previewCache:{}, pendingLookups:{}, preview:null, previewToken:0,
+            addMode:"mdd", addAuto:false, addBusy:false };
 
   function $(s, r){ return (r||document).querySelector(s); }
   function $$(s, r){ return Array.prototype.slice.call((r||document).querySelectorAll(s)); }
@@ -557,6 +680,553 @@
     toast("기본 순서로 되돌렸어요");
   }
 
+  /* ---------------- custom cards (localStorage: custom_cards) ---------------- */
+  var CUSTOM_KEY = "custom_cards";
+  var BUILTIN_SYMBOLS = ["KRW=X", "^VIX", "^KS11", "^GSPC", "^NDX", "^SOX", "^TNX", "^IRX", "CL=F", "DX-Y.NYB", "HYG"];
+
+  function loadCustomDefs(){
+    try {
+      var a = JSON.parse(localStorage.getItem(CUSTOM_KEY) || "[]");
+      return Array.isArray(a) ? a.filter(function(d){ return d && d.id && d.symbol; }) : [];
+    } catch(e){ return []; }
+  }
+  function saveCustomDefs(arr){
+    try { localStorage.setItem(CUSTOM_KEY, JSON.stringify(arr)); return true; }
+    catch(e){ toast("종목 목록을 저장하지 못했어요"); return false; }
+  }
+  function customDefById(id){
+    var defs = loadCustomDefs();
+    for(var i=0;i<defs.length;i++){ if(defs[i].id === id) return defs[i]; }
+    return null;
+  }
+  function customIdFor(symbol){
+    return "c_" + String(symbol).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  }
+  function normSymbol(s){
+    return String(s == null ? "" : s).replace(/\s+/g, "").toUpperCase();
+  }
+  function validSymbol(sym){
+    return /^[A-Z0-9^=.\-]{1,24}$/.test(sym);
+  }
+  function unitOfCurrency(cur){
+    cur = String(cur || "").toUpperCase();
+    var map = { KRW:"원", USD:"$", JPY:"엔", EUR:"€", GBP:"£", CNY:"위안", HKD:"HK$", TWD:"NT$", CAD:"C$", AUD:"A$" };
+    return map[cur] !== undefined ? map[cur] : cur;
+  }
+  function decimalsFor(cur, price){
+    cur = String(cur || "").toUpperCase();
+    if(cur === "KRW" || cur === "JPY") return 0;
+    if(isFinite(Number(price)) && Number(price) > 0 && Number(price) < 1) return 4;
+    return 2;
+  }
+  function stepFor(mode, dec, price){
+    if(mode === "mdd") return 1;
+    if(dec === 0) return 100;
+    var p = Number(price);
+    if(isFinite(p) && p >= 100) return 1;
+    if(isFinite(p) && p >= 1) return 0.01;
+    return dec >= 4 ? 0.0001 : 0.01;
+  }
+
+  function baseCustomMetric(def){
+    return {
+      id: def.id, custom: true, symbol: def.symbol,
+      label: def.label || def.symbol,
+      sub: def.sub || (def.symbol + (def.currency ? " · " + def.currency : "")),
+      unit: def.unit || "",
+      decimals: (def.decimals === undefined || def.decimals === null) ? 2 : def.decimals,
+      judge: def.judge === "mdd" ? "mdd" : "value",
+      judge_unit: def.judge === "mdd" ? "%" : (def.unit || ""),
+      th_unit: def.judge === "mdd" ? "%" : (def.unit || ""),
+      fear_dir: def.fear_dir === "high" ? "high" : "low",
+      defaults: { warn: Number(def.defaults && def.defaults.warn), fear: Number(def.defaults && def.defaults.fear) },
+      step: Number(def.step) || 1,
+      ma_stats: true, source: "야후 파이낸스", hint: def.hint || "",
+      value: null, change: null, change_pct: null, ref_day: null, as_of: null,
+      hi52: null, lo52: null, ma200: null, ma200_gap_pct: null, mdd_pct: null,
+      closes200: [], history: [], ok: false, stale: false, loading: true
+    };
+  }
+
+  function mddHistoryOf(hist){
+    var out = [], peak = null;
+    for(var i=0;i<hist.length;i++){
+      var v = Number(hist[i][1]);
+      if(!isFinite(v)) continue;
+      if(peak === null || v > peak) peak = v;
+      out.push([hist[i][0], peak ? (v - peak) / peak * 100 : 0]);
+    }
+    return out;
+  }
+  function sparkSampleOf(hist){
+    if(hist.length <= 64){
+      return hist.map(function(p){ return [p[0], round(Number(p[1]), 4)]; });
+    }
+    var step = (hist.length - 1) / 63, out = [], seen = {};
+    for(var i=0;i<64;i++){
+      var idx = Math.round(i * step);
+      if(seen[idx]) continue;
+      seen[idx] = 1;
+      out.push([hist[idx][0], round(Number(hist[idx][1]), 4)]);
+    }
+    return out;
+  }
+
+  /* turn a quote (same shape from Yahoo chart / mini-app api/quote) into a dashboard metric */
+  function quoteToMetric(def, q){
+    var m = baseCustomMetric(def);
+    var hist = [];
+    ((q && q.history) || []).forEach(function(p){
+      if(!p) return;
+      var d = String(p[0] || ""), v = Number(p[1]);
+      if(d && isFinite(v)) hist.push([d, v]);
+    });
+    hist.sort(function(a, b){ return a[0] < b[0] ? -1 : (a[0] > b[0] ? 1 : 0); });
+    var value = (q && q.value !== null && q.value !== undefined) ? Number(q.value) : NaN;
+    if(!isFinite(value)){
+      if(!hist.length){ m.loading = false; m.ok = false; m.fail = true; return m; }
+      value = hist[hist.length - 1][1];
+    }
+    var curDay = q.cur_day || (hist.length ? hist[hist.length - 1][0] : null);
+    if(curDay && hist.length){
+      var last = hist[hist.length - 1];
+      if(last[0] === curDay) last[1] = value;
+      else if(last[0] < curDay) hist.push([curDay, value]);
+    }
+    var prev = (q.prev === null || q.prev === undefined) ? null : Number(q.prev);
+    if(prev === null || !isFinite(prev)){
+      var earlier = hist.filter(function(p){ return p[0] < curDay; });
+      prev = earlier.length ? earlier[earlier.length - 1][1] : null;
+    }
+    var prevDay = q.prev_day || null;
+    if(!prevDay && curDay){
+      var bef = hist.filter(function(p){ return p[0] < curDay; });
+      prevDay = bef.length ? bef[bef.length - 1][0] : null;
+    }
+    m.value = round(value, 4);
+    m.change = (prev === null || !isFinite(prev)) ? null : round(value - prev, 4);
+    m.change_pct = (prev === null || !isFinite(prev) || !prev) ? null : round((value / prev - 1) * 100, 2);
+    m.ref_day = prevDay;
+    m.as_of = curDay;
+
+    var closes = hist.map(function(p){ return p[1]; });
+    var hi = closes.length ? Math.max.apply(null, closes) : value;
+    var lo = closes.length ? Math.min.apply(null, closes) : value;
+    m.hi52 = round((q.hi52 !== undefined && q.hi52 !== null) ? Number(q.hi52) : hi, 4);
+    m.lo52 = round((q.lo52 !== undefined && q.lo52 !== null) ? Number(q.lo52) : lo, 4);
+
+    var win = closes.slice(-200);
+    var ma = null;
+    if(q.ma200 !== undefined && q.ma200 !== null) ma = Number(q.ma200);
+    else if(win.length){
+      var sum = 0; for(var i2=0;i2<win.length;i2++) sum += win[i2];
+      ma = sum / win.length;
+    }
+    var gap = (q.ma200_gap_pct !== undefined && q.ma200_gap_pct !== null) ? Number(q.ma200_gap_pct)
+      : (ma ? (value / ma - 1) * 100 : null);
+    var mdd = (q.mdd_pct !== undefined && q.mdd_pct !== null) ? Number(q.mdd_pct)
+      : (m.hi52 ? (value - m.hi52) / m.hi52 * 100 : null);
+    m.ma200 = ma === null ? null : round(ma, 4);
+    m.ma200_gap_pct = gap === null ? null : round(gap, 2);
+    m.mdd_pct = mdd === null ? null : round(mdd, 2);
+    m.closes200 = ((q.closes200 && q.closes200.length) ? q.closes200 : win).map(function(v){ return round(Number(v), 4); });
+
+    var src = (m.judge === "mdd") ? mddHistoryOf(hist) : hist;
+    m.history = sparkSampleOf(src);
+    m.ok = true; m.loading = false; m.stale = false; m.fail = false;
+    m._live = "live"; m._liveAt = Date.now();
+    return m;
+  }
+
+  function syncCustomIntoData(){
+    if(!S.data || !S.data.metrics) return;
+    var base = S.data.metrics.filter(function(m){ return !m.custom; });
+    loadCustomDefs().forEach(function(def){
+      base.push(S.customMetrics[def.id] || baseCustomMetric(def));
+    });
+    S.data.metrics = base;
+  }
+
+  function deleteCustomCard(id){
+    var defs = loadCustomDefs().filter(function(d){ return d.id !== id; });
+    saveCustomDefs(defs);
+    try { localStorage.removeItem("threshold_" + id); } catch(e){}
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem(ORDER_KEY) || "null"); } catch(e){}
+    if(Array.isArray(saved)) saveOrder(saved.filter(function(x){ return x !== id; }));
+    delete S.customMetrics[id];
+    delete S.open[id];
+    syncCustomIntoData();
+    renderGrid();
+    renderHero();
+    toast("카드를 삭제했어요");
+  }
+
+  /* Yahoo chart JSON (1y daily) -> quote shape shared with mini-app api/quote */
+  function parseChartYahoo(symbol, j){
+    var chart = j && j.chart;
+    if(!chart) throw new Error("fetch_failed");
+    if(chart.error || !chart.result || !chart.result[0]) throw new Error("not_found");
+    var res = chart.result[0], meta = res.meta || {};
+    var tz = meta.exchangeTimezoneName || "UTC";
+    var ts = res.timestamp || [];
+    var qd = ((res.indicators || {}).quote || [{}])[0] || {};
+    var closes = qd.close || [];
+    var series = {}, days = [];
+    for(var i=0;i<ts.length;i++){
+      var c = closes[i];
+      if(c === null || c === undefined || !isFinite(Number(c))) continue;
+      var d = dayIn(tz, ts[i]);
+      if(series[d] === undefined) days.push(d);
+      series[d] = Number(c);
+    }
+    days.sort();
+    if(!days.length) throw new Error("not_found");
+    var price = (meta.regularMarketPrice === null || meta.regularMarketPrice === undefined)
+      ? series[days[days.length - 1]] : Number(meta.regularMarketPrice);
+    if(!isFinite(price)) throw new Error("not_found");
+    var curDay = meta.regularMarketTime ? dayIn(tz, meta.regularMarketTime) : days[days.length - 1];
+    if(series[curDay] === undefined) days.push(curDay);
+    series[curDay] = price;
+    days.sort();
+    var before = days.filter(function(x){ return x < curDay; });
+    var prevDay = before.length ? before[before.length - 1] : null;
+    var hist = days.map(function(x){ return [x, series[x]]; });
+    var vals = hist.map(function(p){ return p[1]; });
+    return {
+      ok: true, symbol: symbol,
+      name: meta.shortName || meta.longName || meta.symbol || symbol,
+      currency: meta.currency || "",
+      exchange: meta.fullExchangeName || meta.exchangeName || "",
+      value: price,
+      prev: prevDay ? series[prevDay] : null,
+      prev_day: prevDay,
+      cur_day: curDay,
+      hi52: Math.max.apply(null, vals),
+      lo52: Math.min.apply(null, vals),
+      history: hist
+    };
+  }
+
+  var customChain = Promise.resolve();
+  function queueCustom(fn){
+    var run = customChain.then(function(){ return fn(); });
+    customChain = run.then(function(){}, function(){});
+    return run;
+  }
+
+  function fetchChartWeb(symbol){
+    var sym = encodeURIComponent(symbol);
+    var base = "https://query1.finance.yahoo.com/v8/finance/chart/" + sym + "?range=1y&interval=1d";
+    var urls = [LIVE.proxy + base, LIVE.proxy + base.replace("query1.", "query2.")];
+    var i = 0, lastErr = null;
+    function next(){
+      if(i >= urls.length) return Promise.reject(lastErr || new Error("fetch_failed"));
+      var u = urls[i++];
+      return getText(u, LIVE.slow).then(function(t){
+        var j = jsonLoose(t);
+        return parseChartYahoo(symbol, j);
+      }).catch(function(e){
+        if(e && e.message === "not_found") throw e;
+        lastErr = e;
+        return next();
+      });
+    }
+    return next();
+  }
+
+  function fetchChartQueued(symbol){
+    return queueCustom(function(){ return fetchChartWeb(symbol); });
+  }
+
+  function lookupSymbol(sym){
+    var cache = S.previewCache[sym];
+    if(cache && (Date.now() - cache.at) < 60000) return Promise.resolve(cache.quote);
+    if(S.pendingLookups[sym]) return S.pendingLookups[sym];
+    var p = fetchChartQueued(sym).then(function(q){
+      S.previewCache[sym] = { quote: q, at: Date.now() };
+      delete S.pendingLookups[sym];
+      return q;
+    }, function(e){
+      delete S.pendingLookups[sym];
+      throw e;
+    });
+    S.pendingLookups[sym] = p;
+    return p;
+  }
+
+  function refreshCustomLive(){
+    var defs = loadCustomDefs();
+    if(!defs.length) return Promise.resolve({ ok: 0, fail: 0 });
+    if(S.customBusy) return Promise.resolve(null);
+    S.customBusy = true;
+    var i = 0, okN = 0, failN = 0;
+    function step(){
+      if(i >= defs.length){
+        S.customBusy = false;
+        syncCustomIntoData();
+        if(S.data) paintLive();
+        return { ok: okN, fail: failN };
+      }
+      var def = defs[i++];
+      return fetchChartQueued(def.symbol).then(function(q){
+        S.previewCache[def.symbol] = { quote: q, at: Date.now() };
+        if(customDefById(def.id)){
+          S.customMetrics[def.id] = quoteToMetric(def, q);
+          okN++;
+        }
+      }, function(){
+        failN++;
+        if(!S.customMetrics[def.id]){
+          var ph = baseCustomMetric(def);
+          ph.loading = false; ph.fail = true;
+          S.customMetrics[def.id] = ph;
+        }
+      }).then(function(){
+        syncCustomIntoData();
+        if(S.data) paintLive();
+        return step();
+      });
+    }
+    return Promise.resolve().then(step);
+  }
+
+  /* ---------------- add modal ---------------- */
+  var PREVIEW_NOTE = {
+    mdd: "52주 고점 대비 하락률 %로 판정해요 · 예: 주의 -10, 공포 -20 (양수 10을 넣어도 -10%로 처리)",
+    below: "가격이 주의 기준 이하로 내려오면 주의, 공포 기준 이하면 공포 (저가 매수 타점)",
+    above: "가격이 주의 기준 이상으로 올라가면 주의, 공포 기준 이상이면 공포 (과열·금리·환율)"
+  };
+
+  function setAddErr(msg){
+    var el = $("#addErr");
+    if(!el) return;
+    if(!msg){ el.hidden = true; el.textContent = ""; return; }
+    el.hidden = false; el.textContent = msg;
+  }
+  function setPreview(kind, html){
+    var el = $("#addPreview");
+    if(!el) return;
+    if(!kind){ el.hidden = true; el.className = "add-preview"; el.innerHTML = ""; return; }
+    el.hidden = false;
+    el.className = "add-preview" + (kind === "err" ? " err" : (kind === "loading" ? " loading" : ""));
+    el.innerHTML = html;
+  }
+  function curMode(){ return S.addMode || "mdd"; }
+  function previewPrice(){ return (S.preview && S.preview.quote) ? Number(S.preview.quote.value) : null; }
+  function previewCur(){ return (S.preview && S.preview.quote) ? (S.preview.quote.currency || "") : ""; }
+  function previewDec(){ var p = previewPrice(); return (p === null || !isFinite(p)) ? 2 : decimalsFor(previewCur(), p); }
+
+  function fillAutoThresholds(){
+    var mode = curMode(), p = previewPrice();
+    if(mode === "mdd" || p === null || !isFinite(p)) return;
+    if(!S.addAuto && $("#addWarn").value !== "" && $("#addFear").value !== "") return;
+    var dec = previewDec();
+    var w = (mode === "below") ? p * 0.95 : p * 1.05;
+    var f = (mode === "below") ? p * 0.90 : p * 1.10;
+    $("#addWarn").value = String(round(w, dec));
+    $("#addFear").value = String(round(f, dec));
+    S.addAuto = true;
+  }
+
+  function applyMode(mode, keepValues){
+    S.addMode = mode;
+    $$("#addMode button").forEach(function(b){
+      b.setAttribute("aria-pressed", b.getAttribute("data-mode") === mode ? "true" : "false");
+    });
+    var unit = (mode === "mdd") ? "%" : (unitOfCurrency(previewCur()) || "$");
+    $("#addWarnU").textContent = unit;
+    $("#addFearU").textContent = unit;
+    if(!keepValues){
+      if(mode === "mdd"){
+        $("#addWarn").value = "-10"; $("#addFear").value = "-20"; S.addAuto = false;
+      } else {
+        $("#addWarn").value = ""; $("#addFear").value = ""; S.addAuto = true;
+      }
+    }
+    if(mode !== "mdd") fillAutoThresholds();
+    $("#addHint").textContent = PREVIEW_NOTE[mode] +
+      (mode === "mdd" ? "" : " · 비워 두면 현재가 기준 -5%/-10%(이하) 또는 +5%/+10%(이상)로 자동 설정해요");
+  }
+
+  function fmtPreview(q){
+    var cur = q.currency || "";
+    var dec = decimalsFor(cur, q.value);
+    var u = unitOfCurrency(cur);
+    var num = fmt(q.value, dec) + (u ? " " + esc(u) : "");
+    var nm = q.name ? esc(q.name) : esc(q.symbol);
+    return "<b>" + nm + "</b> · " + esc(q.symbol) + " · 현재 <b>" + num + "</b>" + (q.exchange ? " · " + esc(q.exchange) : "");
+  }
+
+  function runPreview(force){
+    var symEl = $("#addSymbol");
+    var sym = normSymbol(symEl.value);
+    if(!sym){ setPreview(null); S.preview = null; return; }
+    if(!force && S.preview && S.preview.symbol === sym) return;
+    if(!force && S.pendingLookups[sym] && S.previewPending === sym) return;
+    var token = ++S.previewToken;
+    S.previewPending = sym;
+    if(!validSymbol(sym)){
+      S.preview = null;
+      setPreview("err", "티커에 쓸 수 없는 문자가 있어요. 영문·숫자와 . ^ = - 만 넣어 주세요.");
+      return;
+    }
+    setPreview("loading", "시세를 확인하는 중…");
+    setAddErr("");
+    lookupSymbol(sym).then(function(q){
+      if(token !== S.previewToken) return;
+      S.preview = { symbol: sym, quote: q };
+      setPreview("ok", fmtPreview(q));
+      applyMode(curMode(), true);
+    }, function(e){
+      if(token !== S.previewToken) return;
+      S.preview = null;
+      if(e && e.message === "not_found"){
+        setPreview("err", "종목을 찾을 수 없어요. 티커를 확인해 주세요. 한국 주식은 005930.KS처럼 .KS / .KQ를 붙여요.");
+      } else {
+        setPreview("err", "지금 시세를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.");
+      }
+    });
+  }
+
+  function openAddModal(){
+    var modal = $("#addModal");
+    if(!modal) return;
+    modal.hidden = false;
+    document.body.style.overflow = "hidden";
+    $("#addForm").reset();
+    S.preview = null; S.addAuto = false; S.previewToken++; S.previewPending = null;
+    setPreview(null); setAddErr("");
+    applyMode("mdd", false);
+    if(window.innerWidth >= 700) $("#addSymbol").focus();
+  }
+  function closeAddModal(){
+    var modal = $("#addModal");
+    if(!modal) return;
+    modal.hidden = true;
+    document.body.style.overflow = "";
+    S.previewToken++;
+  }
+
+  function parseNumField(el){
+    var raw = String(el.value == null ? "" : el.value).replace(/[^0-9.\-]/g, "");
+    var v = parseFloat(raw);
+    return isFinite(v) ? v : NaN;
+  }
+
+  function submitAdd(){
+    if(S.addBusy) return;
+    var sym = normSymbol($("#addSymbol").value);
+    setAddErr("");
+    if(!sym){ setAddErr("티커(심볼)를 입력해 주세요. 예: NVDA, 005930.KS"); return; }
+    if(!validSymbol(sym)){ setAddErr("티커에 쓸 수 없는 문자가 있어요. 영문·숫자와 . ^ = - 만 넣어 주세요."); return; }
+    if(BUILTIN_SYMBOLS.indexOf(sym) >= 0){ setAddErr("이미 기본 카드로 있는 지표예요 (" + sym + ")"); return; }
+    var defs = loadCustomDefs();
+    for(var i=0;i<defs.length;i++){
+      if(defs[i].symbol === sym){ setAddErr("이미 추가된 종목이에요 (" + sym + ")"); return; }
+    }
+    var mode = curMode();
+    var warn = parseNumField($("#addWarn"));
+    var fear = parseNumField($("#addFear"));
+    if(mode === "mdd"){ warn = -Math.abs(warn); fear = -Math.abs(fear); }
+    if(!isFinite(warn) || !isFinite(fear)){
+      setAddErr(mode === "mdd" ? "주의·공포 기준(%)을 숫자로 넣어 주세요." : "주의·공포 기준 가격을 숫자로 넣어 주세요.");
+      return;
+    }
+    if(mode === "above"){
+      if(!(warn < fear)){ setAddErr("목표가 이상은 공포 기준이 주의 기준보다 높아야 해요."); return; }
+    } else {
+      if(!(warn > fear)){ setAddErr("공포 기준은 주의 기준보다 낮아야 해요."); return; }
+    }
+    var nameIn = ($("#addName").value || "").trim();
+
+    S.addBusy = true;
+    var btn = $("#addSubmit");
+    btn.disabled = true; btn.textContent = "확인 중…";
+
+    var use = (S.preview && S.preview.symbol === sym && S.preview.quote)
+      ? Promise.resolve(S.preview.quote) : lookupSymbol(sym);
+    use.then(function(q){
+      var cur = q.currency || "";
+      var price = Number(q.value);
+      var dec = decimalsFor(cur, price);
+      var unit = unitOfCurrency(cur);
+      var def = {
+        id: customIdFor(sym), symbol: sym,
+        label: nameIn || q.name || sym,
+        sub: sym + (cur ? " · " + cur : ""),
+        currency: cur, unit: unit, decimals: dec,
+        judge: (mode === "mdd") ? "mdd" : "value",
+        fear_dir: (mode === "above") ? "high" : "low",
+        defaults: { warn: warn, fear: fear },
+        step: stepFor(mode, dec, price),
+        hint: (mode === "mdd")
+          ? "단위: % (52주 고점 대비 하락폭) · -10 이하 주의, -20 이하 공포 (10처럼 양수로 넣어도 하락폭으로 처리)"
+          : ((mode === "below")
+              ? "가격이 주의 기준 이하로 내려오면 주의, 공포 기준 이하면 공포 · 저가 매수 타점"
+              : "가격이 주의 기준 이상으로 올라가면 주의, 공포 기준 이상이면 공포 · 과열·금리·환율"),
+        created: Date.now()
+      };
+      var current = loadCustomDefs();
+      for(var j=0;j<current.length;j++){
+        if(current[j].id === def.id || current[j].symbol === sym) throw new Error("duplicate");
+      }
+      current.push(def);
+      if(!saveCustomDefs(current)) throw new Error("save_failed");
+      S.customMetrics[def.id] = quoteToMetric(def, q);
+      syncCustomIntoData();
+      renderGrid();
+      renderHero();
+      closeAddModal();
+      toast(def.label + " 카드를 추가했어요");
+    }).catch(function(e){
+      if(e && e.message === "duplicate") setAddErr("이미 추가된 종목이에요 (" + sym + ")");
+      else if(e && e.message === "not_found") setAddErr("종목을 찾을 수 없어요. 티커를 확인해 주세요. 한국 주식은 005930.KS처럼 .KS / .KQ를 붙여요.");
+      else if(e && e.message === "save_failed") setAddErr("브라우저 저장 공간에 저장하지 못했어요.");
+      else setAddErr("지금 시세를 확인하지 못해 추가하지 않았어요. 잠시 뒤 다시 시도해 주세요.");
+    }).then(function(){
+      S.addBusy = false;
+      btn.disabled = false; btn.textContent = "추가";
+    });
+  }
+
+  function initAddUi(){
+    var modal = $("#addModal");
+    if(!modal) return;
+    $("#btnAdd").addEventListener("click", openAddModal);
+    $("#addClose").addEventListener("click", closeAddModal);
+    $("#addCancel").addEventListener("click", closeAddModal);
+    $("#addBg").addEventListener("click", closeAddModal);
+    document.addEventListener("keydown", function(e){
+      if(e.key === "Escape" && !modal.hidden) closeAddModal();
+    });
+    var sym = $("#addSymbol");
+    sym.addEventListener("input", function(){
+      if(S.preview && S.preview.symbol !== normSymbol(sym.value)) S.preview = null;
+    });
+    sym.addEventListener("change", function(){ if(normSymbol(sym.value)) runPreview(false); });
+    sym.addEventListener("keydown", function(e){
+      if(e.key === "Enter"){ e.preventDefault(); if(normSymbol(sym.value)) runPreview(true); }
+    });
+    $("#addName").addEventListener("keydown", function(e){
+      if(e.key === "Enter") e.preventDefault();
+    });
+    $$("#addChips button").forEach(function(b){
+      b.addEventListener("click", function(){
+        sym.value = b.getAttribute("data-sym");
+        $("#addName").value = b.getAttribute("data-name") || "";
+        S.preview = null;
+        runPreview(true);
+      });
+    });
+    $$("#addMode button").forEach(function(b){
+      b.addEventListener("click", function(){ applyMode(b.getAttribute("data-mode"), false); });
+    });
+    $("#addWarn").addEventListener("input", function(){ S.addAuto = false; });
+    $("#addFear").addEventListener("input", function(){ S.addAuto = false; });
+    $("#addForm").addEventListener("submit", function(e){ e.preventDefault(); submitAdd(); });
+  }
+
   function judgeVal(m){
     var v = (m.judge === "change_pct") ? m.change_pct : (m.judge === "mdd" ? m.mdd_pct : m.value);
     return (v === null || v === undefined) ? NaN : Number(v);
@@ -581,7 +1251,7 @@
       var v = Number(raw[i][1]);
       if(isFinite(v)) pts.push(v);
     }
-    if(pts.length < 3) return '<div class="no-spark">차트 데이터를 받지 못했어요</div>';
+    if(pts.length < 3) return '<div class="no-spark">' + (m.loading ? "시세를 불러오는 중…" : "차트 데이터를 받지 못했어요") + '</div>';
 
     var W = 300, H = 66, PX = 2, PY = 7;
     var showBands = (m.judge === "value" || m.judge === "mdd");
@@ -732,7 +1402,7 @@
     var stateTxt = stateHtml(m, th);
 
     var extra = extraHtml(m);
-    var stale = m.stale ? '<span class="stale-tag">지난 값</span>' : "";
+    var stale = m.stale ? '<span class="stale-tag">지난 값</span>' : (m.fail ? '<span class="stale-tag">조회 실패</span>' : "");
     var srcTxt = esc(m.source || "");
     var liveAttr = "";
     if(m._live === "live"){
@@ -753,7 +1423,10 @@
             '<button type="button" class="mv-btn" data-dir="-1" aria-label="앞으로 이동"'+(idx === 0 ? ' disabled' : '')+'>◀</button>' +
             '<button type="button" class="mv-btn" data-dir="1" aria-label="뒤로 이동"'+(arr && idx === arr.length - 1 ? ' disabled' : '')+'>▶</button>' +
           '</div>' :
-          '<button class="thr-btn" type="button" data-act="thr" aria-expanded="'+(S.open[m.id]?"true":"false")+'">기준선</button>') +
+          '<span class="card-acts">' +
+            (m.custom ? '<button class="del-card" type="button" data-act="delcard" aria-label="카드 삭제">✕</button>' : "") +
+            '<button class="thr-btn" type="button" data-act="thr" aria-expanded="'+(S.open[m.id]?"true":"false")+'">기준선</button>' +
+          '</span>') +
       '</div>' +
       '<div class="readout">' +
         '<div class="val"><span class="num">'+fmt(m.value, m.decimals)+'</span>' +
@@ -811,6 +1484,21 @@
       btn.addEventListener("click", function(){
         var card = btn.closest(".card");
         moveCard(card.getAttribute("data-id"), Number(btn.getAttribute("data-dir")));
+      });
+    });
+    $$(".del-card", grid).forEach(function(btn){
+      btn.addEventListener("click", function(){
+        if(btn.getAttribute("data-arm") !== "1"){
+          btn.setAttribute("data-arm", "1");
+          btn.textContent = "삭제?";
+          clearTimeout(btn._armT);
+          btn._armT = setTimeout(function(){
+            if(btn.parentNode){ btn.removeAttribute("data-arm"); btn.textContent = "✕"; }
+          }, 2600);
+          return;
+        }
+        var card = btn.closest(".card");
+        if(card) deleteCustomCard(card.getAttribute("data-id"));
       });
     });
   }
@@ -1084,6 +1772,7 @@
         if(!j || !j.metrics) throw new Error("bad payload");
         S.data = j;
         S.lastFetch = Date.now();
+        syncCustomIntoData();
         if(S.liveSnap){ applyLive(S.liveSnap); S.liveSnap = null; }
         paintLive();
         return true;
@@ -1416,6 +2105,7 @@
     if(!d || !d.metrics) return 0;
     var live = 0;
     d.metrics.forEach(function(m){
+      if(m.custom) return;
       var p = snap.patches[m.id];
       if(p && applyPatch(m, p)){
         m._live = "live";
@@ -1435,7 +2125,7 @@
   function liveNeed(){
     if(!S.data || !S.data.metrics) return 12;
     var n = 0;
-    S.data.metrics.forEach(function(m){ if(!isHidden(m)) n++; });
+    S.data.metrics.forEach(function(m){ if(!m.custom && !isHidden(m)) n++; });
     return n || 12;
   }
 
@@ -1465,6 +2155,9 @@
     var yJob = liveYahoo().then(function(o){ return o; }, function(){ return null; });
     var cJob = liveCnn().then(function(o){ return o; }, function(){ return null; });
     var nJob = liveNaver().then(function(o){ return o; }, function(){ return null; });
+    refreshCustomLive().then(function(r){
+      if(manual && r && r.fail > 0) toast("일부 추가 종목을 갱신하지 못했어요");
+    });
 
     return Promise.all([yJob, cJob, nJob]).then(function(rs){
       var y = rs[0], c = rs[1], nv = rs[2];
@@ -1598,6 +2291,7 @@
 
   function boot(){
     initOrderBar();
+    initAddUi();
     initChecklist();
     fetchData();          /* 저장본으로 0.1초 안에 먼저 그림 */
     refreshLive(false);   /* 곧바로 브라우저 실시간 갱신 시작 */
