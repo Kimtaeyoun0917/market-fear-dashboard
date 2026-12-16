@@ -1212,6 +1212,72 @@
     };
   }
 
+  /* 내장 11개 종목의 기간별 이력: 야후 v7 spark 는 여러 종목을 한 번에 돌려준다 */
+  var SPARK_SYMBOLS = ["KRW=X","^VIX","^KS11","^GSPC","^NDX","^SOX","^TNX","^IRX","CL=F","DX-Y.NYB","HYG"];
+  var SYM_TO_ID = (function(){
+    var o = {};
+    for(var k in CHART_SYM) o[CHART_SYM[k]] = k;
+    return o;
+  })();
+  function parseSparkEntry(entry){
+    var resp = (entry && entry.response && entry.response[0]) || null;
+    if(!resp) return null;
+    var meta = resp.meta || {};
+    var tz = meta.exchangeTimezoneName || "UTC";
+    var ts = resp.timestamp || [];
+    var q = ((resp.indicators || {}).quote || [{}])[0] || {};
+    var closes = q.close || [];
+    var series = {}, days = [];
+    for(var i = 0; i < ts.length; i++){
+      var c = closes[i];
+      if(c === null || c === undefined || !isFinite(Number(c))) continue;
+      var d = dayIn(tz, ts[i]);
+      if(series[d] === undefined) days.push(d);
+      series[d] = Number(c);
+    }
+    days.sort();
+    if(!days.length) return null;
+    var cleaned = cleanSeries(days.map(function(x){ return [x, series[x]]; }));
+    days = []; series = {};
+    for(var ci = 0; ci < cleaned.length; ci++){
+      if(cleaned[ci][1] == null || !isFinite(Number(cleaned[ci][1]))) continue;
+      days.push(cleaned[ci][0]); series[cleaned[ci][0]] = Number(cleaned[ci][1]);
+    }
+    if(!days.length) return null;
+    var price = (meta.regularMarketPrice === null || meta.regularMarketPrice === undefined)
+      ? series[days[days.length - 1]] : Number(meta.regularMarketPrice);
+    if(!isFinite(price)) price = series[days[days.length - 1]];
+    var curDay = meta.regularMarketTime ? dayIn(tz, meta.regularMarketTime) : days[days.length - 1];
+    if(series[curDay] === undefined) days.push(curDay);
+    series[curDay] = price;
+    days.sort();
+    var hist = days.map(function(x){ return [x, round(series[x], 4)]; });
+    return { history: hist, value: price, cur_day: curDay };
+  }
+  function fetchSparkRange(rng){
+    var def = RANGE_DEFS[rng] || RANGE_DEFS["1y"];
+    var base = "https://query1.finance.yahoo.com/v7/finance/spark?symbols=" +
+      encodeURIComponent(SPARK_SYMBOLS.join(",")) + "&range=" + def.yrange + "&interval=" + def.interval;
+    var routes = [
+      { url: LIVE.proxy + base, ms: LIVE.slow },
+      { url: LIVE.proxy + base.replace("query1.", "query2."), ms: LIVE.slow }
+    ];
+    return routeChain(routes, LIVE.slow).then(function(j){
+      var res = (j && j.spark && j.spark.result) || [];
+      if(!res.length) throw new Error("spark 없음");
+      var out = {};
+      res.forEach(function(entry){
+        var id = entry && SYM_TO_ID[entry.symbol];
+        if(!id) return;
+        try {
+          var p = parseSparkEntry(entry);
+          if(p && p.history && p.history.length >= 3) out[id] = { raw: p.history, cap: "" };
+        } catch(e){}
+      });
+      return out;
+    });
+  }
+
   var customChain = Promise.resolve();
   function queueCustom(fn){
     var run = customChain.then(function(){ return fn(); });
@@ -1451,23 +1517,29 @@
     if(rng === S.range) setRangeStatus("loading", rng);
 
     var metrics = S.data.metrics.slice();
-    var tasks = [];
+    /* 내장 11개 종목은 야후 v7 spark 한 번으로 모든 기간 이력을 받는다(요청 수·429 방지).
+       직접 추가한 종목만 개별 차트로 따로 받는다. */
+    var customTasks = [];
     metrics.forEach(function(m){
-      if(m.id === "fear_greed" || m.id === "kr_rate" || m.id === "yield_spread") return;
-      var sym = m.custom ? m.symbol : CHART_SYM[m.id];
-      if(!sym) return;
-      tasks.push({ key: "id:" + m.id, symbol: sym, rng: rng });
+      if(!m.custom || !m.symbol) return;
+      customTasks.push({ key: m.id, symbol: m.symbol, rng: rng });
     });
 
     /* 1년 한국 금리는 저장본 이력(1년)을 그대로 쓰고, 더 긴 기간일 때만 네이버 이력(약 3년)을 모은다. */
     var naverJob = (rng === "1y") ? Promise.resolve(null) : loadNaverDaily(false).catch(function(){ return null; });
     var job = Promise.all([
-      chartPool(tasks, 3),
+      fetchSparkRange(rng).catch(function(){ return null; }),
+      chartPool(customTasks, 3),
       ensureCnnHist().catch(function(){ return null; }),
       naverJob
     ]).then(function(parts){
-      var qs = parts[0] || {}, cnnH = parts[1], naverH = parts[2];
+      var built = parts[0] || {}, cq = parts[1] || {}, cnnH = parts[2], naverH = parts[3];
       var res = {};
+      for(var bid in built) res[bid] = built[bid];
+      for(var cid in cq){
+        var cq1 = cq[cid];
+        if(cq1 && cq1.history && cq1.history.length >= 3) res[cid] = { raw: cq1.history, cap: "" };
+      }
       metrics.forEach(function(m){
         if(m.id === "fear_greed"){
           var h = (cnnH && cnnH.length >= 3) ? cnnH : (S.cnnHist || m.history || []);
@@ -1493,12 +1565,12 @@
           return;
         }
         if(m.id === "yield_spread"){
-          var a = qs["id:us10y"], b = qs["id:us_short"];
-          if(a && b && a.history && b.history && a.history.length && b.history.length){
+          var a = built["us10y"], b = built["us_short"];
+          if(a && b && a.raw && b.raw && a.raw.length && b.raw.length){
             var map = {};
-            a.history.forEach(function(p){ map[p[0]] = Number(p[1]); });
+            a.raw.forEach(function(p){ map[p[0]] = Number(p[1]); });
             var common = [];
-            b.history.forEach(function(p){
+            b.raw.forEach(function(p){
               var tv = map[p[0]];
               if(tv !== undefined && isFinite(tv)) common.push([p[0], round(tv - Number(p[1]), 4)]);
             });
@@ -1506,11 +1578,8 @@
           }
           return;
         }
-        var q2 = qs["id:" + m.id];
-        if(q2 && q2.history && q2.history.length >= 3){
-          res[m.id] = { raw: q2.history, cap: "" };
-        }
       });
+
       S.rangeCache[rng] = { at: Date.now(), res: res };
       delete S.rangeJobs[rng];
       if(rng === S.range){
