@@ -1695,7 +1695,10 @@
       if(commit){ inp.value = String(rate ? Math.round(th[which] * rate) : th[which]); }
       return;
     }
-    if(rate) raw = roundTo(raw / rate, Math.max(2, m.decimals));   /* 입력한 원화를 달러로 되돌려 저장 */
+    if(rate){                                                     /* 입력한 원화를 달러로 되돌려 저장 */
+      var q = Math.pow(10, Math.max(2, m.decimals));
+      raw = Math.round(raw / rate * q) / q;
+    }
     if(m.judge === "mdd") raw = -Math.abs(raw);   /* 양수 하락폭도 음수 %로 통일 */
     var step = Number(m.step) || 1;
     if(commit){
