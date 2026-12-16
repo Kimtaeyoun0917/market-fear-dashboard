@@ -267,6 +267,7 @@ SPECS = [
         "fear_dir": "low",
         "defaults": {"warn": 78, "fear": 75},
         "step": 0.5,
+        "th_unit": "달러",
         "source": "야후 파이낸스",
         "optional": True,
         "hint": "하이일드 채권 가격 하락 = 신용 경계 · 낮을수록 불안",
