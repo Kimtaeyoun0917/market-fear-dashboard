@@ -1083,13 +1083,13 @@
       { url: LIVE.fx[1], raw: true, ms: LIVE.fast }
     ];
     return routeChain(routes, LIVE.fast).then(function(j){
-      var v = null, day = null;
-      if(j && j.rates && j.rates.KRW){ v = Number(j.rates.KRW); }
-      if(!isFinite(v) && j && j.usd && j.usd.krw){ v = Number(j.usd.krw); }
+      var v = null, day = null, src = "환율 API";
+      if(j && j.rates && j.rates.KRW){ v = Number(j.rates.KRW); src = "exchangerate-api"; }
+      if(!isFinite(v) && j && j.usd && j.usd.krw){ v = Number(j.usd.krw); src = "currency-api"; }
       if(j && j.time_last_update_unix) day = dayIn("Asia/Seoul", Number(j.time_last_update_unix));
       if(j && j.date) day = String(j.date);
       if(!isFinite(v)) throw new Error("환율 없음");
-      return { value: v, prev: null, prevDay: null, curDay: day };
+      return { value: v, prev: null, prevDay: null, curDay: day, source: src };
     });
   }
 
@@ -1137,6 +1137,7 @@
     }
     if(p.prevDay) m.ref_day = p.prevDay;
     if(p.curDay) m.as_of = p.curDay;
+    if(p.source) m.source = p.source;   /* 예비 환율 경로는 출처를 바꿔 표시 */
     if(p.ten_year !== undefined) m.ten_year = round(p.ten_year, 3);
     if(p.three_month !== undefined) m.three_month = round(p.three_month, 3);
     if(m.id === "fear_greed"){
