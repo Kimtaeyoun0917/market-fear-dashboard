@@ -558,7 +558,7 @@
   var ST = { calm:"안정", warn:"주의", fear:"공포", na:"—" };
   var S = { data:null, lastFetch:0, busy:false, open:{}, liveBusy:false, lastLive:0, liveSnap:null, orderEdit:false,
             customMetrics:{}, customBusy:false, previewCache:{}, pendingLookups:{}, preview:null, previewToken:0,
-            addMode:"mdd", addAuto:false, addBusy:false };
+            addMode:"mdd", addAuto:false, addBusy:false, delArmed:null };
 
   function $(s, r){ return (r||document).querySelector(s); }
   function $$(s, r){ return Array.prototype.slice.call((r||document).querySelectorAll(s)); }
@@ -860,10 +860,17 @@
     if(Array.isArray(saved)) saveOrder(saved.filter(function(x){ return x !== id; }));
     delete S.customMetrics[id];
     delete S.open[id];
+    if(S.delArmed === id) S.delArmed = null;
     syncCustomIntoData();
     renderGrid();
     renderHero();
     toast("카드를 삭제했어요");
+  }
+
+  function delBarHtml(){
+    return '<div class="del-bar"><span>이 카드를 삭제할까요?</span>' +
+      '<button type="button" class="del-yes" data-act="delyes">삭제</button>' +
+      '<button type="button" class="del-no" data-act="delno">취소</button></div>';
   }
 
   /* Yahoo chart JSON (1y daily) -> quote shape shared with mini-app api/quote */
@@ -1446,6 +1453,7 @@
       '<div class="card-ft"><span class="state-txt">' + stateTxt + extra + '</span>' +
         '<span class="src"' + liveAttr + '>' + srcTxt + '</span></div>' +
       stale +
+      (S.delArmed === m.id ? delBarHtml() : "") +
     '</article>';
   }
 
@@ -1494,18 +1502,22 @@
       btn.addEventListener("click", function(){
         var card = btn.closest(".card");
         if(!card) return;
-        var old = $(".del-bar", card);
-        if(old){ old.remove(); return; }
-        var bar = document.createElement("div");
-        bar.className = "del-bar";
-        bar.innerHTML = '<span>이 카드를 삭제할까요?</span>' +
-          '<button type="button" class="del-yes">삭제</button>' +
-          '<button type="button" class="del-no">취소</button>';
-        card.appendChild(bar);
-        $(".del-yes", bar).addEventListener("click", function(){
-          deleteCustomCard(card.getAttribute("data-id"));
-        });
-        $(".del-no", bar).addEventListener("click", function(){ bar.remove(); });
+        var id = card.getAttribute("data-id");
+        S.delArmed = (S.delArmed === id) ? null : id;
+        renderGrid();
+      });
+    });
+    $$(".del-yes", grid).forEach(function(btn){
+      btn.addEventListener("click", function(){
+        var card = btn.closest(".card");
+        S.delArmed = null;
+        if(card) deleteCustomCard(card.getAttribute("data-id"));
+      });
+    });
+    $$(".del-no", grid).forEach(function(btn){
+      btn.addEventListener("click", function(){
+        S.delArmed = null;
+        renderGrid();
       });
     });
   }
@@ -2246,6 +2258,7 @@
     setOrderUi();
     $("#btnOrder").addEventListener("click", function(){
       S.orderEdit = !S.orderEdit;
+      S.delArmed = null;
       setOrderUi();
       if(S.data){ renderGrid(); renderHero(); }
     });
