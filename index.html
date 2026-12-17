@@ -1873,16 +1873,9 @@
                '" fill="var(--'+cls+')" opacity="0.10"/>';
       }
       if(isMdd){
-        /* 그래프 y축 안에 들어오는 기준선만 그린다 (하락폭이 기준에 못 미치면 선이 화면 밖) */
+        /* 가격·지수 차트에서는 배경 색 구간 없이 점선만 — 하락폭이 기준에 못 미치면 선이 화면 밖으로 사라진다 */
         if(lineW !== null && lineW >= mn && lineW <= mx) yW = Y(lineW);
         if(lineF !== null && lineF >= mn && lineF <= mx) yF = Y(lineF);
-        if(yW !== null && yF !== null){
-          g += band(0, yW, "calm") + band(yW, yF, "warn") + band(yF, H, "fear");
-        } else if(yW !== null){
-          g += band(0, yW, "calm") + band(yW, H, "warn");
-        } else if(yF !== null){
-          g += band(0, yF, "calm") + band(yF, H, "fear");
-        }
       } else {
         yW = Y(th.warn); yF = Y(th.fear);
         if(m.fear_dir === "high"){
