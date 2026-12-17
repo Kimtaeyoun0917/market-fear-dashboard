@@ -494,20 +494,6 @@ def _spark(history):
     return [[d, round(float(v), 4)] for d, v in out]
 
 
-def _mdd_history(history):
-    """52주 고점 대비 하락률(%) 시계열 — 고점은 지금까지의 최고 종가."""
-    out = []
-    peak = None
-    for day, v in history:
-        if v is None:
-            continue
-        v = float(v)
-        if peak is None or v > peak:
-            peak = v
-        out.append([day, ((v - peak) / peak * 100.0) if peak else 0.0])
-    return out
-
-
 def _ma_stats(history, value):
     """1년 일별 종가로 200일 이동평균·52주 고점 대비 하락률을 계산한다."""
     closes = [float(v) for _, v in history if v is not None]
@@ -674,8 +660,8 @@ def build_payload(prev_payload=None):
         )
         if spec.get("ma_stats"):
             m.update(_ma_stats(d["history"], value))
-            if spec.get("judge") == "mdd":
-                m["history"] = _spark(_mdd_history(d["history"]))
+            # 그래프는 실제 가격·지수 시계열을 그대로 넣는다.
+            # 고점 대비 하락률(MDD %)은 mdd_pct 로만 쓰고 history 로는 내보내지 않는다.
         if mid == "fear_greed":
             m.update(
                 {

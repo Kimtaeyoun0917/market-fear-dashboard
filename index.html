@@ -1023,16 +1023,6 @@
     };
   }
 
-  function mddHistoryOf(hist){
-    var out = [], peak = null;
-    for(var i=0;i<hist.length;i++){
-      var v = Number(hist[i][1]);
-      if(!isFinite(v)) continue;
-      if(peak === null || v > peak) peak = v;
-      out.push([hist[i][0], peak ? (v - peak) / peak * 100 : 0]);
-    }
-    return out;
-  }
   function sparkSampleOf(hist){
     var MAXP = 260;
     if(hist.length <= MAXP){
@@ -1107,8 +1097,8 @@
     m.mdd_pct = mdd === null ? null : round(mdd, 2);
     m.closes200 = ((q.closes200 && q.closes200.length) ? q.closes200 : win).map(function(v){ return round(Number(v), 4); });
 
-    var src = (m.judge === "mdd") ? mddHistoryOf(hist) : hist;
-    m.history = sparkSampleOf(src);
+    /* 그래프는 언제나 실제 가격·지수 시계열 — 고점 대비 하락률(MDD)은 판정·표시에만 쓴다 */
+    m.history = sparkSampleOf(hist);
     m.ok = true; m.loading = false; m.stale = false; m.fail = false;
     m._live = "live"; m._liveAt = Date.now();
     m.rangeShown = "1y"; m.range_cap = "";
@@ -1445,17 +1435,6 @@
     });
   }
 
-  function mddSeriesFrom(raw){
-    var out = [], peak = null;
-    for(var i = 0; i < raw.length; i++){
-      var v = Number(raw[i][1]);
-      if(!isFinite(v)) continue;
-      if(peak === null || v > peak) peak = v;
-      out.push([raw[i][0], peak ? (v - peak) / peak * 100 : 0]);
-    }
-    return out;
-  }
-
   function applyRangeCharts(rng, res){
     if(!S.data || !S.data.metrics || !res) return 0;
     var applied = 0;
@@ -1473,9 +1452,7 @@
       var hi = Math.max.apply(null, vals), lo = Math.min.apply(null, vals);
       var cur = Number(m.value); if(!isFinite(cur)) cur = vals[vals.length - 1];
       m.hi52 = round(hi, 4); m.lo52 = round(lo, 4);
-      m.history = (m.judge === "mdd")
-        ? mddSeriesFrom(raw)
-        : raw.map(function(p){ return [p[0], round(p[1], 4)]; });
+      m.history = raw.map(function(p){ return [p[0], round(p[1], 4)]; });
       m.rangeShown = rng;
       m.range_cap = r.cap || "";
       if(m.judge === "mdd" || m.ma_stats){
@@ -1865,9 +1842,19 @@
     }
 
     var W = 300, H = 66, PX = 2, PY = 7;
-    var showBands = (m.judge === "value" || m.judge === "mdd");
+    /* 고점 대비 하락률(MDD) 카드: 그래프는 가격·지수 그대로 그리고,
+       주의·공포 기준선(%)은 이 시계열 최고점 기준 가격선으로 환산해 얹는다. */
+    var isMdd = (m.judge === "mdd");
+    var lineW = null, lineF = null;
+    if(isMdd){
+      var peakAll = Math.max.apply(null, pts);
+      var wPct = Number(th.warn), fPct = Number(th.fear);
+      if(isFinite(peakAll) && peakAll > 0 && isFinite(wPct)) lineW = peakAll * (1 + Math.min(0, wPct) / 100);
+      if(isFinite(peakAll) && peakAll > 0 && isFinite(fPct)) lineF = peakAll * (1 + Math.min(0, fPct) / 100);
+    }
+    var showBands = (m.judge === "value" || isMdd);
     var dom = pts.slice();
-    if(showBands){ dom.push(th.warn, th.fear); }
+    if(showBands && !isMdd){ dom.push(th.warn, th.fear); }
     var mn = Math.min.apply(null, dom), mx = Math.max.apply(null, dom);
     if(mx === mn){ mx = mn + 1; mn = mn - 1; }
     var pad = (mx - mn) * 0.10; mn -= pad; mx += pad;
@@ -1878,22 +1865,40 @@
 
     var g = "";
     if(showBands){
-      var yW = Y(th.warn), yF = Y(th.fear);
+      var yW = null, yF = null;
       function band(y1, y2, cls){
         var t = Math.min(y1, y2), b = Math.max(y1, y2);
         if(b - t < 0.6) return "";
         return '<rect x="0" y="'+t.toFixed(1)+'" width="'+W+'" height="'+(b-t).toFixed(1)+
                '" fill="var(--'+cls+')" opacity="0.10"/>';
       }
-      if(m.fear_dir === "high"){
-        g += band(yW, H, "calm") + band(yF, yW, "warn") + band(0, yF, "fear");
+      if(isMdd){
+        /* 그래프 y축 안에 들어오는 기준선만 그린다 (하락폭이 기준에 못 미치면 선이 화면 밖) */
+        if(lineW !== null && lineW >= mn && lineW <= mx) yW = Y(lineW);
+        if(lineF !== null && lineF >= mn && lineF <= mx) yF = Y(lineF);
+        if(yW !== null && yF !== null){
+          g += band(0, yW, "calm") + band(yW, yF, "warn") + band(yF, H, "fear");
+        } else if(yW !== null){
+          g += band(0, yW, "calm") + band(yW, H, "warn");
+        } else if(yF !== null){
+          g += band(0, yF, "calm") + band(yF, H, "fear");
+        }
       } else {
-        g += band(0, yW, "calm") + band(yW, yF, "warn") + band(yF, H, "fear");
+        yW = Y(th.warn); yF = Y(th.fear);
+        if(m.fear_dir === "high"){
+          g += band(yW, H, "calm") + band(yF, yW, "warn") + band(0, yF, "fear");
+        } else {
+          g += band(0, yW, "calm") + band(yW, yF, "warn") + band(yF, H, "fear");
+        }
       }
-      g += '<line x1="0" x2="'+W+'" y1="'+yW.toFixed(1)+'" y2="'+yW.toFixed(1)+
-           '" stroke="var(--warn)" stroke-width="1" stroke-dasharray="3 3" opacity=".55" vector-effect="non-scaling-stroke"/>';
-      g += '<line x1="0" x2="'+W+'" y1="'+yF.toFixed(1)+'" y2="'+yF.toFixed(1)+
-           '" stroke="var(--fear)" stroke-width="1" stroke-dasharray="3 3" opacity=".55" vector-effect="non-scaling-stroke"/>';
+      if(yW !== null){
+        g += '<line x1="0" x2="'+W+'" y1="'+yW.toFixed(1)+'" y2="'+yW.toFixed(1)+
+             '" stroke="var(--warn)" stroke-width="1" stroke-dasharray="3 3" opacity=".55" vector-effect="non-scaling-stroke"/>';
+      }
+      if(yF !== null){
+        g += '<line x1="0" x2="'+W+'" y1="'+yF.toFixed(1)+'" y2="'+yF.toFixed(1)+
+             '" stroke="var(--fear)" stroke-width="1" stroke-dasharray="3 3" opacity=".55" vector-effect="non-scaling-stroke"/>';
+      }
     }
 
     var d = "", area = "";
@@ -1909,7 +1914,16 @@
 
     var ypct = [];
     for(var q2 = 0; q2 < pts.length; q2++) ypct.push(Y(pts[q2]) / H * 100);
-    S.chartGeo[m.id] = { days: days, vals: pts, n: pts.length, ypct: ypct };
+    /* 툴팁에 함께 보여 줄 고점 대비 하락률(%) — 그 날짜까지의 최고점 기준 */
+    var mddArr = null;
+    if(isMdd){
+      mddArr = []; var runPeak = null;
+      for(var q3 = 0; q3 < pts.length; q3++){
+        if(runPeak === null || pts[q3] > runPeak) runPeak = pts[q3];
+        mddArr.push(runPeak ? (pts[q3] - runPeak) / runPeak * 100 : 0);
+      }
+    }
+    S.chartGeo[m.id] = { days: days, vals: pts, n: pts.length, ypct: ypct, mdd: mddArr };
 
     return '<div class="plot" data-plot="' + esc(m.id) + '">' +
       '<svg class="spark" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" aria-hidden="true">' +
@@ -1924,13 +1938,17 @@
       '</div>';
   }
 
-  function chartValHtml(m, v){
+  function chartValHtml(m, v, mddv){
     if(!m) return fmt(v, 2);
-    if(m.judge === "mdd") return fmt(v, 2) + "%";
     var d = dispOf(m, v);
     var unit = d.unit || "";
     var txt = d.num + (unit ? (/^%/.test(unit) || unit === "원" ? unit : " " + unit) : "");
-    if(d.alt) txt += '<span class="tk">(' + esc(d.alt) + ')</span>';
+    var tail = [];
+    if(m.judge !== "mdd" && d.alt) tail.push(esc(d.alt));
+    if(mddv !== null && mddv !== undefined && isFinite(Number(mddv)) && Number(mddv) < -0.05){
+      tail.push("고점 " + fmt(Number(mddv), 1) + "%");
+    }
+    if(tail.length) txt += '<span class="tk">(' + tail.join(" · ") + ')</span>';
     return txt;
   }
   function showChartHover(card, id, idx){
@@ -1946,7 +1964,8 @@
     dot.style.left = (frac * 100).toFixed(3) + "%";
     dot.style.top = g.ypct[idx].toFixed(2) + "%";
     tip.className = "chart-tip " + (frac > 0.58 ? "right" : "left");
-    tip.innerHTML = '<b>' + esc(g.days[idx] || "") + '</b> <span class="tv">' + chartValHtml(metricById(id), g.vals[idx]) + '</span>';
+    tip.innerHTML = '<b>' + esc(g.days[idx] || "") + '</b> <span class="tv">' +
+      chartValHtml(metricById(id), g.vals[idx], g.mdd ? g.mdd[idx] : null) + '</span>';
   }
   function hideChartHover(card, id){
     delete S.hover[id];
@@ -2869,11 +2888,7 @@
     }
     m.stale = false;
     recomputeStats(m, m.value, day, oldDay);
-    if(m.judge === "mdd"){
-      touchHistory(m, day, (m.mdd_pct === null || m.mdd_pct === undefined) ? m.value : m.mdd_pct);
-    } else {
-      touchHistory(m, day, m.value);
-    }
+    touchHistory(m, day, m.value);
     return true;
   }
 
